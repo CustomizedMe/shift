@@ -4,16 +4,21 @@
  * The screen asks `frame()` what to show on every animation frame.
  */
 import { audio } from '../audio/engine';
-import { closeMic, micPossible, openMic, recorder, tap } from '../audio/mic';
+import { closeMic, micNote, micPossible, openMic, recorder, tap } from '../audio/mic';
 import { Listener, latencyFromClicks, type BarResult, type Click, type Strum } from '../engine/dsp';
 import { library, micFair, type ChordName, type Piece } from '../music/chords';
-import { stat } from '../state/stats';
+import { milestones, stat } from '../state/stats';
 import { getState, newId, update, type Feel, type PieceStat, type Session } from '../state/store';
 import { mmss } from '../state/stats';
-import { coachLine, direction, ladderMove } from './coach';
+import { clears, coachLine, direction, ladderMove } from './coach';
 import {
+  barStart,
+  barsBy,
   chordAt,
   judge,
+  setsIn,
+  slotAt,
+  slotsIn,
   makeTimeline,
   tally,
   wantedAt,
@@ -22,7 +27,7 @@ import {
   type Timeline,
 } from './timeline';
 
-export type Phase = 'ready' | 'count' | 'listen' | 'play' | 'done';
+export type Phase = 'ready' | 'count' | 'listen' | 'play' | 'rest' | 'done';
 
 export interface RunView {
   phase: Phase;
@@ -30,8 +35,15 @@ export interface RunView {
   beatIndex: number;
   /** Beat inside the bar, 0 first; -1 outside a bar. */
   pos: number;
-  /** Bar on screen, counted from the first listen bar. */
+  /** Slot on screen, counted from the first listen bar. */
   bar: number;
+  /** The played bar, from 0: what the bar counter and the verdicts use. */
+  k: number;
+  /** Which set, from 0, and how many there are. */
+  setNo: number;
+  sets: number;
+  /** Beats left in a breather. */
+  restBeats: number;
   now: ChordName;
   next: ChordName;
   /** Chord the neck should be showing: the hand moves a fifth of a second early. */
@@ -57,6 +69,10 @@ export interface Outcome {
   blob: Blob | null;
   /** The piece's standing before this run, so a self-rating can be changed cleanly. */
   base: PieceStat;
+  /** This run cleared its tempo: worth a moment. */
+  cleared: boolean;
+  /** Milestones this run crossed. */
+  marks: string[];
 }
 
 export class Runner {
@@ -64,7 +80,11 @@ export class Runner {
   readonly cfg: RunConfig;
   tl!: Timeline;
   band = false;
+  /** Hats and shaker only: what can play through a speaker while the mic scores. */
+  light = false;
   guide = false;
+  /** Something the player should know about how this device treats the mic. */
+  micNote: string | null = null;
   mic = false;
   recording = false;
   micRefused = false;
@@ -112,22 +132,40 @@ export class Runner {
         this.micRefused = wantScore;
       }
     }
-    // The band would drown the guitar in the mic, so it only plays when the mic is not scoring, or through headphones.
-    this.band = this.cfg.sound === 'band' && (!this.mic || s.phones);
-    this.guide = this.band && this.piece.kind === 'loop';
-    this.tl = makeTimeline(this.piece, this.cfg, ac.currentTime + 0.6);
-    // Through headphones the mic cannot hear the click, so the delay comes from what the browser reports.
-    this.latency = (s.phones ? audio.reportedLatency + 0.03 : (s.latency ?? 0.08)) + s.nudge / 1000;
+    if (this.mic && this.stream) this.micNote = micNote(this.stream);
+    // A full band through a speaker would drown the guitar in the mic. Then only the hats and
+    // shaker play, which sit far above anything the scoring listens to; through headphones,
+    // or with the mic off, the whole band plays.
+    this.band = this.cfg.sound === 'band';
+    this.light = this.band && this.mic && !s.phones;
+    this.guide = this.band && !this.light && this.piece.kind === 'loop';
+    // Through headphones the mic cannot hear the click, so the delay is the one measured by
+    // strumming along (Settings), or failing that what the browser reports.
+    this.latency =
+      (s.phones ? (s.phonesLatency ?? audio.reportedLatency + 0.03) : (s.latency ?? 0.08)) + s.nudge / 1000;
     if (this.mic && this.stream) {
       const L = (this.listener = new Listener(ac.sampleRate, {
         library: library(),
-        wantedAt: (t) => wantedAt(this.tl, t, this.latency),
+        wantedAt: (t) => (this.tl ? wantedAt(this.tl, t, this.latency) : { a: null, b: null }),
         onStrum: (x) => this.strums.push(x),
         onClick: (c) => this.clicks.push(c),
         onOnset: () => this.onOnset?.(),
       }));
-      this.untap = await tap(this.stream, (buf, t) => L.process(buf, t));
+      try {
+        this.untap = await tap(this.stream, (buf, t) => L.process(buf, t));
+      } catch {
+        // The mic opened but could not be read: carry on unscored instead of hanging.
+        this.listener = null;
+        this.mic = false;
+        this.micRefused = true;
+        this.light = false;
+        this.guide = this.band && this.piece.kind === 'loop';
+      }
     }
+    if (this.finished) return;
+    // Only now, with the mic really flowing, is the count-in placed on the clock: a slow first
+    // load can no longer eat into it.
+    this.tl = makeTimeline(this.piece, this.cfg, ac.currentTime + 0.6);
     this.timer = setInterval(() => this.schedule(), 25);
     this.schedule();
     try {
@@ -152,10 +190,20 @@ export class Runner {
         const bar = Math.floor(j / tl.beats);
         const pos = j % tl.beats;
         const name = chordAt(tl, bar);
-        if (bar < tl.intro) {
+        const slot = bar < tl.intro ? null : slotAt(tl, bar - tl.intro);
+        if (slot?.rest) {
+          // A breather: keep the pulse quietly, and count the last bar in out loud.
+          if (this.band && !this.light) audio.drums(t, pos, tl.beat, tl.beats);
+          else if (this.light) audio.hats(t, pos, tl.beat);
+          if (slot.restLeft === 1) audio.tick(t, pos === 0, 0.8);
+          else if (!this.band) audio.tick(t, pos === 0, 0.35);
+        } else if (bar < tl.intro) {
           // The demo strums on every beat, because that is what the player is asked to do.
           audio.tick(t, pos === 0, 0.6);
           audio.strum(name, t, pos === 0 ? 0.9 : 0.55);
+        } else if (this.light) {
+          audio.hats(t, pos, tl.beat);
+          audio.tick(t, pos === 0, pos === 0 ? 0.6 : 0.3);
         } else if (this.band) {
           audio.drums(t, pos, tl.beat, tl.beats);
           if (pos === 0 || (tl.beats === 4 && pos === 2)) audio.bass(t, name);
@@ -183,8 +231,11 @@ export class Runner {
         const l = latencyFromClicks(this.scheduled, this.clicks);
         if (l != null) {
           const nudge = getState().settings.nudge;
-          this.latency = l + nudge / 1000;
-          update((d) => void (d.settings.latency = Math.round(l * 1000) / 1000));
+          // Through headphones the mic hears no click; a stray reading must not replace the measured delay.
+          if (!getState().settings.phones) {
+            this.latency = l + nudge / 1000;
+            update((d) => void (d.settings.latency = Math.round(l * 1000) / 1000));
+          }
         }
         this.listener.calibrateBleed();
       }
@@ -198,23 +249,45 @@ export class Runner {
       for (const k of judge(tl, this.strums, this.latency, now, this.results))
         this.onBar?.(k, this.results[k]!, tl.seq[k % tl.seq.length]);
 
-    const total = tl.intro + tl.bars;
+    const total = tl.intro + slotsIn(tl);
     const beatIndex = Math.floor((vis - tl.T0) / tl.beat + 1e-6);
     const j = beatIndex - 4;
     const done = j >= total * tl.beats;
     const bar = Math.max(0, Math.min(total - 1, Math.floor(j / tl.beats)));
     const handBar = Math.max(0, Math.min(total - 1, Math.floor((vis + 0.2 - tl.Tl0) / tl.barDur)));
+    const slot = slotAt(tl, Math.max(0, bar - tl.intro));
+    const resting = !done && j >= 0 && bar >= tl.intro && slot.rest;
     return {
-      phase: beatIndex < 0 ? 'ready' : j < 0 ? 'count' : done ? 'done' : bar < tl.intro ? 'listen' : 'play',
+      phase:
+        beatIndex < 0
+          ? 'ready'
+          : j < 0
+            ? 'count'
+            : done
+              ? 'done'
+              : bar < tl.intro
+                ? 'listen'
+                : resting
+                  ? 'rest'
+                  : 'play',
       beatIndex,
       pos: j < 0 || done ? -1 : j % tl.beats,
       bar,
+      k: Math.min(tl.bars - 1, slot.k),
+      setNo: slot.setNo + (resting ? 1 : 0),
+      sets: setsIn(tl),
+      restBeats: resting ? slot.restLeft * tl.beats - (j % tl.beats) : 0,
       now: chordAt(tl, bar),
       next: chordAt(tl, bar + 1),
       hand: chordAt(tl, handBar),
       handBar,
       lastBar: bar === total - 1,
-      secondsLeft: Math.min(this.cfg.len, tl.Tend - Math.max(vis, tl.Tb0)),
+      // Playing time left: breathers are not on the clock.
+      secondsLeft: Math.max(
+        0,
+        (tl.bars - slot.k) * tl.barDur -
+          (resting || bar < tl.intro || j < 0 ? 0 : Math.max(0, vis - barStart(tl, slot.k))),
+      ),
       over: now > tl.Tend + (this.mic ? 1.1 : 0.9),
     };
   }
@@ -256,16 +329,24 @@ export class Runner {
    */
   async finish(early: boolean): Promise<Outcome | null> {
     if (this.finished) return null;
+    // Asked to end before the count-in was even placed (the phone was locked while the mic
+    // was still opening): there is nothing to score, so simply stop.
+    if (!this.tl) {
+      this.cancel();
+      return null;
+    }
     this.finished = true;
     const tl = this.tl;
     const now = audio.now;
-    const elapsed = Math.min(now, tl.Tend) - tl.Tb0;
+    // Time actually played: breathers do not count.
+    const barsDone = early ? barsBy(tl, now) : tl.bars;
+    const elapsed = barsDone * tl.barDur;
     this.stopEngines();
     const blobP = this.rec && this.recOn ? this.rec.stop() : Promise.resolve(null);
     if (early) audio.damp(now, 0.05);
     let t: Tally | null = null;
     if (this.mic) {
-      const bars = early ? Math.max(0, Math.floor((elapsed - 0.2) / tl.barDur)) : tl.bars;
+      const bars = barsDone;
       judge(tl, this.strums, this.latency, now, this.results, bars, true);
       t = tally(tl, this.results.slice(0, bars), this.strums, this.latency);
     }
@@ -298,6 +379,7 @@ export class Runner {
     let verdict: string | null = null;
     let coach: string | null = null;
     let dir: -1 | 0 | 1 = 0;
+    let cleared = false;
     if (heard && t) {
       Object.assign(session, {
         on: t.on,
@@ -312,16 +394,23 @@ export class Runner {
       });
       next.lastPct = t.scored ? t.on / t.scored : null;
       next.lastText = `${t.on} of ${t.scored} on the beat`;
-      dir = direction(t.on / t.scored, session.secs, t.scored);
-      verdict = ladderMove(next, tl.bpm, tl.kind, dir);
-      coach = coachLine(t, tl.kind, dir);
+      const share = t.on / t.scored;
+      const counted = session.secs >= 45 && t.scored >= 8;
+      dir = direction(share, session.secs, t.scored);
+      cleared = tl.kind !== 'shape' && clears(next, dir, tl.bpm);
+      verdict = ladderMove(next, tl.bpm, tl.kind, dir, { counted, hard: dir < 0 && share < 0.3 });
+      // "One step faster" is only said when the tempo really moves.
+      coach = coachLine(t, tl.kind, cleared ? 1 : 0);
     } else next.lastText = `${mmss(session.secs)} at ${tl.bpm} BPM`;
     update((d) => {
       d.sessions.push(session);
       if (d.sessions.length > 600) d.sessions = d.sessions.slice(-600);
       d.stats[tl.key] = next;
     });
+    const marks = milestones(getState(), session.ts);
     return {
+      cleared,
+      marks,
       tl,
       session,
       tally: heard ? t : null,
@@ -340,6 +429,7 @@ export class Runner {
 /** The player's own rating. When the mic did not score the run, this is what moves the tempo. */
 export function rate(o: Outcome, feel: Feel): Outcome {
   let verdict = o.verdict;
+  let cleared = o.cleared;
   update((d) => {
     const s = d.sessions.find((x) => x.id === o.session.id);
     if (s) s.feel = feel;
@@ -347,14 +437,11 @@ export function rate(o: Outcome, feel: Feel): Outcome {
       // Start again from how things stood before any rating, so changing your mind leaves no trace.
       const p: PieceStat = { ...o.base, cleared: [...o.base.cleared] };
       p.lastPct = feel === 'solid' ? 0.9 : feel === 'ok' ? 0.65 : 0.35;
-      verdict = ladderMove(
-        p,
-        o.tl.bpm,
-        o.tl.kind,
-        o.session.secs >= 45 ? (feel === 'solid' ? 1 : feel === 'rough' ? -1 : 0) : 0,
-      );
+      const dir = o.session.secs >= 45 ? (feel === 'solid' ? 1 : feel === 'rough' ? -1 : 0) : 0;
+      cleared = o.tl.kind !== 'shape' && clears(p, dir, o.tl.bpm);
+      verdict = ladderMove(p, o.tl.bpm, o.tl.kind, dir, { self: true, counted: o.session.secs >= 45 });
       d.stats[o.tl.key] = p;
     }
   });
-  return { ...o, verdict, session: { ...o.session, feel } };
+  return { ...o, verdict, cleared, session: { ...o.session, feel } };
 }

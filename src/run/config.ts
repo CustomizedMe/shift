@@ -17,5 +17,6 @@ export function configFor(s: State, key: string, mins?: number): RunConfig {
     rec: s.settings.mic && micPossible(),
     // Hear it first, once a day per piece; after that, straight in.
     demo: secsToday(s, key) === 0,
+    setLen: s.settings.sets ? 60 : 0,
   };
 }

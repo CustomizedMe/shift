@@ -10,12 +10,15 @@ import './styles.css';
 import { App } from './App';
 import { setVoices } from './music/chords';
 import { getState } from './state/store';
+import { Boundary } from './ui/Boundary';
 
 // What the mic has been taught about this player's chords travels with the saved state.
 setVoices(getState().voices);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Boundary>
+      <App />
+    </Boundary>
   </StrictMode>,
 );

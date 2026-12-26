@@ -82,7 +82,7 @@ p {
   color: var(--mid);
 }
 .small {
-  font-size: 13px;
+  font-size: 14px;
 }
 .grow {
   flex: 1;
@@ -260,7 +260,7 @@ button.card:active,
   letter-spacing: -0.04em;
 }
 .ring span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--mid);
   margin-top: 4px;
 }
@@ -285,7 +285,6 @@ button.card:active,
 }
 button.card:hover {
   border-color: #454a3a;
-  transform: translateY(-2px);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.06) inset,
     0 18px 34px rgba(0, 0, 0, 0.55);
@@ -384,7 +383,7 @@ button.card:hover {
 }
 .tag {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -493,7 +492,7 @@ button.card:hover {
 }
 .ladder {
   display: grid;
-  grid-template-columns: repeat(11, 1fr);
+  grid-template-columns: repeat(12, 1fr);
   gap: 3px;
   margin-top: 8px;
 }
@@ -937,7 +936,11 @@ input.txt {
   border-radius: 14px;
 }
 .stage .neck-host.big .neck-finger {
-  font-size: 15px;
+  font-size: 22px;
+}
+.stage .nxt {
+  font-size: 21px;
+  min-height: 30px;
 }
 .now {
   font-size: 120px;
@@ -951,18 +954,16 @@ input.txt {
 }
 @keyframes swap {
   0% {
-    opacity: 0;
-    transform: translateY(18px) scale(0.92);
-    filter: blur(6px);
+    opacity: 0.2;
+    transform: translateY(6px);
   }
   100% {
     opacity: 1;
     transform: none;
-    filter: none;
   }
 }
 .now.swap {
-  animation: swap 0.28s var(--ease) both;
+  animation: swap 0.12s var(--ease) both;
 }
 .stage.listen .now {
   color: var(--mid);
@@ -1111,6 +1112,7 @@ input.txt {
   color: var(--mid);
 }
 .duo .l {
+  text-wrap: balance;
   font-size: 13px;
   color: var(--mid);
   margin-top: 8px;
@@ -1380,7 +1382,463 @@ audio {
   flex: none;
 }
 
+/* ---- run: progress, what is coming, verdicts you can read from behind a guitar ---- */
+.run-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  z-index: 2;
+}
+.run-progress i {
+  display: block;
+  height: 100%;
+  background: var(--acc);
+  transform-origin: left;
+  transition: transform 0.5s linear;
+  box-shadow: 0 0 12px rgba(198, 244, 50, 0.7);
+}
+.now-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.now.dim {
+  color: var(--mid);
+}
+.ahead {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding-bottom: 10px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.ahead span {
+  font-size: 34px;
+  color: var(--mid);
+  animation: rise 0.25s both;
+}
+.ahead span:nth-child(2) {
+  font-size: 26px;
+  opacity: 0.8;
+}
+.ahead span:nth-child(3) {
+  font-size: 20px;
+  opacity: 0.62;
+}
+.ahead span.go {
+  color: var(--acc);
+  text-shadow: 0 0 24px rgba(198, 244, 50, 0.6);
+}
+.neck-wrap {
+  position: relative;
+}
+.flash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  z-index: 3;
+  text-align: center;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  pointer-events: none;
+  text-shadow:
+    0 2px 0 rgba(0, 0, 0, 0.7),
+    0 0 18px rgba(14, 15, 12, 1),
+    0 8px 30px rgba(0, 0, 0, 0.9);
+  animation: flash 1s var(--ease) both;
+}
+.flash.good {
+  color: var(--acc);
+}
+.flash.bad {
+  color: var(--bad);
+}
+@keyframes flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  14% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  26% {
+    transform: scale(1);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.rest-count {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 96px;
+  font-weight: 700;
+  color: var(--ink);
+  text-shadow: 0 10px 40px rgba(0, 0, 0, 0.9);
+  background: radial-gradient(ellipse at center, rgba(14, 15, 12, 0.7), rgba(14, 15, 12, 0.2) 70%);
+  border-radius: var(--r);
+  pointer-events: none;
+}
+.live .say {
+  color: var(--mid);
+  font-weight: 500;
+  font-size: 14px;
+  animation: none;
+}
+
+/* ---- result: a tempo cleared is a moment ---- */
+.cleared {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 210px;
+  flex: none;
+  isolation: isolate;
+}
+.cleared .num {
+  font-family: var(--mono);
+  font-size: 104px;
+  font-weight: 700;
+  line-height: 0.95;
+  color: var(--acc);
+  text-shadow: 0 0 60px rgba(198, 244, 50, 0.6);
+  animation: pop 0.7s var(--spring) both;
+}
+.cleared b {
+  font-size: 20px;
+  letter-spacing: 0.02em;
+  animation: rise 0.4s 0.35s both;
+}
+.cleared i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150px;
+  height: 150px;
+  margin: -75px 0 0 -75px;
+  border-radius: 50%;
+  border: 2px solid var(--acc);
+  z-index: -1;
+  opacity: 0;
+  animation: ripple 1.6s var(--ease) both;
+}
+.cleared i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+.cleared i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+@keyframes ripple {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.3);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.marks .pill {
+  animation: pop 0.5s var(--spring) both;
+}
+.standing {
+  padding: 14px 16px;
+  border-radius: var(--r);
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+}
+.standing .ladder {
+  margin-top: 10px;
+}
+.to-song {
+  position: relative;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.to-song::before,
+.to-song i {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+}
+.to-song::before {
+  right: 0;
+  background: var(--line);
+}
+.to-song i {
+  background: var(--acc);
+  transition: width 0.6s var(--ease);
+}
+
+/* ---- tuner: a dial, a needle with some weight, and a strobe that stands still when in tune ---- */
+.dial {
+  position: relative;
+  flex: none;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 360px;
+  padding: 10px 10px 0;
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 50% 100%, rgba(198, 244, 50, 0.08), transparent 60%),
+    linear-gradient(180deg, #171912, #10110d);
+  border: 1px solid var(--line);
+  box-shadow:
+    var(--lift),
+    inset 0 10px 24px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.dial svg {
+  display: block;
+  width: 100%;
+}
+.dial-arc {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 2;
+}
+.dial-zone {
+  fill: none;
+  stroke: var(--acc);
+  stroke-width: 7;
+  stroke-linecap: round;
+  opacity: 0.55;
+}
+.dial line {
+  stroke: rgba(242, 243, 238, 0.4);
+  stroke-width: 1.5;
+}
+.dial line.mid {
+  stroke: var(--acc);
+  stroke-width: 3;
+}
+.dial-needle {
+  transform-origin: 150px 168px;
+  transition: transform 0.16s var(--spring);
+}
+.dial-needle path {
+  fill: var(--ink);
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.7));
+  transition: fill 0.15s;
+}
+.dial-hub {
+  fill: #2b2e25;
+  stroke: rgba(255, 255, 255, 0.25);
+  stroke-width: 1.5;
+}
+.dial.ok .dial-needle path {
+  fill: var(--acc);
+}
+.dial.ok {
+  border-color: rgba(198, 244, 50, 0.5);
+  box-shadow:
+    var(--lift),
+    inset 0 10px 24px rgba(0, 0, 0, 0.55),
+    0 0 50px rgba(198, 244, 50, 0.22);
+}
+.dial.idle .dial-needle {
+  opacity: 0.3;
+}
+.dial-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 44px;
+  text-align: center;
+  font-size: 76px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+.dial.ok .dial-note {
+  color: var(--acc);
+}
+.strobe {
+  height: 14px;
+  margin: 8px -10px 0;
+  background: repeating-linear-gradient(90deg, rgba(242, 243, 238, 0.5) 0 14px, transparent 14px 28px);
+  background-size: 28px 100%;
+  opacity: 0.35;
+}
+.dial.ok .strobe {
+  opacity: 0.9;
+  background-image: repeating-linear-gradient(90deg, var(--acc) 0 14px, transparent 14px 28px);
+}
+.strobe.flat {
+  animation: strobe linear infinite reverse;
+}
+.strobe.sharp {
+  animation: strobe linear infinite;
+}
+@keyframes strobe {
+  to {
+    background-position: 28px 0;
+  }
+}
+.cal {
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ---- fingertips: pressed into the string, not floating over it ---- */
+.neck-finger.on {
+  box-shadow:
+    0 0 0 2.5px rgba(0, 0, 0, 0.42),
+    0 5px 8px rgba(0, 0, 0, 0.75),
+    0 1px 0 rgba(255, 255, 255, 0.55) inset,
+    0 -3px 4px rgba(0, 0, 0, 0.28) inset;
+}
+.neck-label {
+  font-size: 12px;
+  color: rgba(242, 243, 238, 0.72);
+}
+
+/* a short phone: the run must fit without scrolling, Stop included */
+.stage {
+  overflow-x: hidden;
+}
+@media (max-height: 760px) {
+  .stage .neck-host.big .neck-board {
+    height: clamp(150px, 30vh, 380px);
+  }
+  .now {
+    font-size: 88px;
+  }
+  .ahead span {
+    font-size: 28px;
+  }
+  .ahead span:nth-child(2) {
+    font-size: 22px;
+  }
+  .ahead span:nth-child(3) {
+    font-size: 17px;
+  }
+  .stage .nxt {
+    font-size: 18px;
+    min-height: 24px;
+    margin-top: 4px;
+  }
+  .beats i {
+    height: 34px;
+  }
+  .stage > .in {
+    gap: 9px;
+    padding-top: 12px;
+  }
+  .run-hint {
+    display: none;
+  }
+  .flash {
+    font-size: 32px;
+  }
+}
+@media (max-height: 620px) {
+  .stage .neck-host.big .neck-board {
+    height: clamp(120px, 26vh, 380px);
+  }
+  .now {
+    font-size: 64px;
+  }
+  .live {
+    display: none;
+  }
+}
+/* a lift on hover only where there is a pointer that hovers: on a phone it would stick after a tap */
+@media (hover: hover) {
+  button.card:hover {
+    transform: translateY(-2px);
+  }
+}
+/* the rung just cleared fills in after the number has landed */
+.ladder i.new {
+  animation: rung 0.7s 0.55s var(--spring) both;
+}
+@keyframes rung {
+  0% {
+    background: var(--fill);
+    box-shadow: none;
+    transform: scaleY(0.4);
+  }
+  60% {
+    transform: scaleY(1.8);
+    box-shadow: 0 0 18px var(--acc);
+  }
+}
+/* empty rungs and tracks were invisible against the card */
+.ladder i {
+  background: #2f3327;
+}
+/* actions stay in reach on a long result */
+.actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  padding: 14px 0 2px;
+  margin-top: auto;
+  background: linear-gradient(180deg, rgba(14, 15, 12, 0), var(--bg) 38%);
+  z-index: 4;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  /* with animations cut to nothing the verdict would never be seen: show it plainly instead */
+  .flash {
+    animation: none;
+    opacity: 1;
+  }
   *,
   *::before,
   *::after {

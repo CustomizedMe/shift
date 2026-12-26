@@ -60,6 +60,15 @@ export function Today() {
           <button className="pill" onClick={() => app.show({ t: 'tuner' })}>
             Tune
           </button>
+          <button
+            className="pill"
+            onClick={() => {
+              app.go('progress');
+              setTimeout(() => document.getElementById('settings')?.scrollIntoView(), 60);
+            }}
+          >
+            Settings
+          </button>
           <span className="pill num" style={{ display: 'inline-flex', alignItems: 'center' }}>
             {st ? `${st} day streak` : 'Day 1'}
           </span>
@@ -170,6 +179,24 @@ export function Today() {
         ) : null}
       </div>
 
+      {!s.settings.tipsSeen && new Set(s.sessions.map((x) => dayKey(x.ts))).size < 8 ? (
+        <div className="sec">
+          <h2>Your first weeks</h2>
+          <div className="card" style={{ display: 'block' }}>
+            <b>Sore fingertips are normal</b>
+            <p className="small muted" style={{ margin: '6px 0 12px' }}>
+              They toughen up in two or three weeks. A few minutes every day beats one long session. Press
+              just behind the fret, only as hard as it takes for the note to ring. If a string buzzes, move
+              the finger closer to the fret before pressing harder. Stop for the day if anything hurts
+              sharply.
+            </p>
+            <button className="btn sm" onClick={() => update((d) => void (d.settings.tipsSeen = true))}>
+              Got it
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <Install days={new Set(s.sessions.map((x) => dayKey(x.ts))).size} />
       <div className="sec">
         <h2>Where this is going</h2>
         <div className="stack">
@@ -201,6 +228,63 @@ export function Today() {
               <span className="pill">Learn</span>
             </button>
           ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type InstallEvent = Event & { prompt(): Promise<void> };
+let installEvent: InstallEvent | null = null;
+if (typeof window !== 'undefined')
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvent = e as InstallEvent;
+  });
+
+/** From the second day on, offer to put the app on the home screen: one tap away beats a bookmark. */
+function Install({ days }: { days: number }) {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem('shift.install') === 'no';
+    } catch {
+      return true;
+    }
+  });
+  const standalone = typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches;
+  const ios = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
+  if (hidden || standalone || days < 2 || (!installEvent && !ios)) return null;
+  const dismiss = () => {
+    try {
+      localStorage.setItem('shift.install', 'no');
+    } catch {
+      /* it will simply be offered again */
+    }
+    setHidden(true);
+  };
+  return (
+    <div className="sec">
+      <h2>Keep it close</h2>
+      <div className="card" style={{ display: 'block' }}>
+        <b>Put Shift on your home screen</b>
+        <p className="small muted" style={{ margin: '4px 0 12px' }}>
+          {installEvent
+            ? 'It opens full screen and works without a connection.'
+            : 'In Safari, tap Share, then "Add to Home Screen". It opens full screen and works without a connection.'}
+        </p>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {installEvent ? (
+            <button
+              className="btn sm solid"
+              style={{ flex: 1 }}
+              onClick={() => void installEvent?.prompt().then(dismiss, dismiss)}
+            >
+              Add it
+            </button>
+          ) : null}
+          <button className="btn sm" style={{ flex: installEvent ? undefined : 1 }} onClick={dismiss}>
+            {installEvent ? 'Not now' : 'Got it'}
+          </button>
         </div>
       </div>
     </div>

@@ -2,6 +2,10 @@
 
 **A chord-change trainer for guitar. It listens to you play and tells you, bar by bar, whether the right chord landed on the beat.**
 
+**Try it: https://customizedme.github.io/shift/** (open it on your phone, next to your guitar)
+
+![Shift: today's plan, a live run with a verdict, a tempo cleared, and the tuner](docs/screens.png)
+
 Free, open source, no account. It runs in the browser, works offline once loaded, and your microphone audio never leaves your device.
 
 ## The problem
@@ -16,17 +20,20 @@ Shift trains exactly that, and nothing else.
 
 1. **Two chords, back and forth, without stopping.** The app plays the change first so you can watch the fingers and hear it. Then it is your turn, with a band or a click behind you.
 2. **The mic checks every change.** Each bar is marked on the beat, late, early or missed. If you played a different chord, the app names it ("that was Em, not G").
-3. **The tempo climbs when you are ready.** Land at least 8 of 10 changes on the beat for 45 seconds and the pair moves up a step (50 to 120 BPM). Fall under half and it steps back down.
-4. **Pairs become loops, loops become songs.** Once every change inside a four-chord loop has cleared 60 BPM, the loop opens for a play-through. You can add your own songs by typing their chords.
+3. **The tempo climbs when you are ready.** Land at least 8 of 10 changes on the beat for 45 seconds, twice in a row, and the pair moves up a step (40 to 120 BPM). Two rough runs in a row and it steps back down. One run is a noisy sample; two is a pattern.
+4. **Pairs become loops, loops become songs.** With just Em and Am you already get a two-chord song to play through. Once every change inside a loop has cleared 60 BPM, the loop opens. You can add your own songs by typing their chords, with the speed the real song runs at as the target.
 
 Around that core:
 
-- **A plan for today.** A 5 to 20 minute session built from your weakest change, a new pair, and a play-through.
-- **A tuner** that reads in about a twentieth of a second.
+- **A plan for today.** A 5 to 20 minute session built from your weakest change, a new pair, and a play-through. No block is longer than three minutes, and long drills are cut into one-minute sets with a few seconds to let the hand go.
+- **Feedback you can read from behind a guitar.** Each verdict flashes across the neck, the next chords are lined up beside the current one, and Android phones buzz on every bar.
+- **A band that stays out of the mic's way.** Through a speaker, only hats play while the mic scores. With headphones the whole band plays, and a 20 second strum-along check measures how late Bluetooth headphones run.
+- **One-minute changes.** No beat: change as soon as the chord rings and the mic counts how many clean changes fit in a minute. A number to beat tomorrow.
+- **A tuner** with a dial and a strobe that stands still when the string is in tune. Its first reading takes roughly a tenth of a second.
 - **A string check.** Hold a chord, pick each string, and it tells you which one is muted or on the wrong fret.
 - **Teach the mic your chord.** Every guitar, hand and microphone colours a chord differently. Three strums and the app accepts your version alongside the textbook fingerings.
 - **Takes.** Record a run and listen back.
-- **Left-handed mode**, 21 open and beginner barre chords, 11 loops.
+- **Left-handed mode**, 21 open and beginner barre chords, 13 loops.
 
 ## Run it
 
@@ -58,7 +65,8 @@ The repo ships with a GitHub Pages workflow. In the repository settings, set **P
 Everything runs in the browser, in TypeScript, with no model download and no server.
 
 - **Which chord.** Each strum is turned into a 12-number pitch-class profile (which of the twelve notes are ringing, and how strongly) and compared against a template for every fingering of every chord. A strum counts as wrong only when another chord fits clearly better than the one asked for. Chords that share almost all their notes are never called against each other.
-- **When.** Strum onsets are found on the audio clock, and the app measures its own speaker-to-mic delay from the count-in clicks, so "late" means late and not "Bluetooth lag".
+- **When.** Strum onsets are found on the audio clock, and the app measures its own speaker-to-mic delay from the count-in clicks, so "late" means late and not "speaker lag". Through headphones the mic cannot hear the clicks, so the delay comes from a short strum-along check.
+- **Any mic speed.** Window sizes are set in time, not samples, so a Bluetooth mic running at 16 kHz is read the same way as a phone mic at 48 kHz.
 - **Which string.** The tuner and string check use the YIN pitch algorithm on a short window.
 
 More detail in [docs/how-listening-works.md](docs/how-listening-works.md).
@@ -73,6 +81,8 @@ These numbers come from the test suite, which plays a **synthesised** guitar int
 | Right chord wrongly called wrong                                               | 2 of 168             |
 | Other common fingerings wrongly called wrong                                   | 0 of 64              |
 | Rough G (the chord most often reported as hard to detect) wrongly called wrong | 0 of 120             |
+| Same run scored at 48, 24 and 16 kHz                                           | identical            |
+| Same run scored with and without the hats playing                              | identical            |
 
 Run `npm run accuracy` to reproduce them. Real-world reports, good or bad, are the most useful contribution you can make: please open an issue with the chord, the device and what the app said.
 

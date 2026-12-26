@@ -6,6 +6,9 @@
  *   Tl0       "listen" bars: the app plays the change first
  *   Tb0       the player's bars begin; these are the ones scored
  *   Tend      a last chord is left ringing
+ *
+ * A long pair drill is cut into sets with a short breather between them: the band keeps
+ * time, nothing is scored, and a beginner's fretting hand gets to let go for a moment.
  */
 import {
   median,
@@ -31,6 +34,8 @@ export interface RunConfig {
   rec: boolean;
   /** Play the change before the player's turn. */
   demo: boolean;
+  /** Seconds per set before a breather. Left out or 0: play straight through. */
+  setLen?: number;
 }
 
 export interface Timeline {
@@ -46,6 +51,10 @@ export interface Timeline {
   intro: number;
   /** Bars the player plays. */
   bars: number;
+  /** Bars in a set before a breather; 0 when the run has none. */
+  set: number;
+  /** Bars each breather lasts. */
+  rest: number;
   T0: number;
   Tl0: number;
   Tb0: number;
@@ -61,6 +70,17 @@ export function makeTimeline(p: Piece, cfg: RunConfig, startAt: number): Timelin
   let bars = Math.max(2, Math.round(cfg.len / barDur));
   // A loop always ends at the end of the loop.
   if (p.kind === 'loop') bars = Math.max(p.seq.length, Math.round(bars / p.seq.length) * p.seq.length);
+  // Breathers only in pair drills: a loop or a song is played end to end, which is its point.
+  let set = 0;
+  let rest = 0;
+  if (p.kind === 'pair' && cfg.setLen) {
+    const perSet = Math.max(4, Math.round(cfg.setLen / barDur / 2) * 2);
+    if (bars >= perSet * 1.5) {
+      set = perSet;
+      rest = Math.max(1, Math.round(8 / barDur));
+    }
+  }
+  const slots = bars + (set ? rest * Math.floor((bars - 1) / set) : 0);
   const T0 = startAt;
   const Tl0 = T0 + 4 * beat;
   const Tb0 = Tl0 + intro * barDur;
@@ -75,25 +95,67 @@ export function makeTimeline(p: Piece, cfg: RunConfig, startAt: number): Timelin
     barDur,
     intro,
     bars,
+    set,
+    rest,
     T0,
     Tl0,
     Tb0,
-    Tend: Tb0 + bars * barDur,
-    total: 4 + (intro + bars) * cfg.beats,
+    Tend: Tb0 + slots * barDur,
+    total: 4 + (intro + slots) * cfg.beats,
   };
 }
 
-/** The chord of a bar counted from the first listen bar. */
+/** Bar-length slots after the intro: every played bar and every breather bar. */
+export const slotsIn = (tl: Timeline): number => Math.round((tl.Tend - tl.Tb0) / tl.barDur);
+
+/** When played bar k starts. */
+export function barStart(tl: Timeline, k: number): number {
+  return tl.Tb0 + (k + (tl.set ? tl.rest * Math.floor(k / tl.set) : 0)) * tl.barDur;
+}
+
+export interface Slot {
+  /** The played bar in this slot; during a breather, the bar that comes after it. */
+  k: number;
+  rest: boolean;
+  /** Breather bars still to go, this one included; 0 outside a breather. */
+  restLeft: number;
+  /** Which set this is, from 0. */
+  setNo: number;
+}
+
+/** What is happening in slot m, counted from the player's first bar. */
+export function slotAt(tl: Timeline, m: number): Slot {
+  if (!tl.set) return { k: m, rest: false, restLeft: 0, setNo: 0 };
+  const span = tl.set + tl.rest;
+  const setNo = Math.max(0, Math.floor(m / span));
+  const within = m - setNo * span;
+  if (within < tl.set) return { k: setNo * tl.set + within, rest: false, restLeft: 0, setNo };
+  return { k: (setNo + 1) * tl.set, rest: true, restLeft: span - within, setNo };
+}
+
+/** How many sets the run has. */
+export const setsIn = (tl: Timeline): number => (tl.set ? Math.ceil(tl.bars / tl.set) : 1);
+
+/** Played bars that have fully passed by time t. */
+export function barsBy(tl: Timeline, t: number): number {
+  let n = 0;
+  while (n < tl.bars && barStart(tl, n) + tl.barDur - 0.2 <= t) n++;
+  return n;
+}
+
+/** The chord of a slot counted from the first listen bar. In a breather: the chord that comes next. */
 export function chordAt(tl: Timeline, bar: number): ChordName {
   const n = tl.seq.length;
-  return bar < tl.intro ? tl.seq[bar % n] : tl.seq[(((bar - tl.intro) % n) + n) % n];
+  if (bar < tl.intro) return tl.seq[bar % n];
+  const k = slotAt(tl, bar - tl.intro).k;
+  return tl.seq[((k % n) + n) % n];
 }
 
 /** For a strum the mic heard at time t: which chord should it be, and which came before? */
 export function wantedAt(tl: Timeline, t: number, latency: number): Wanted {
   const n = tl.seq.length;
   const early = Math.min(0.3 * tl.beat, 0.25);
-  const k = Math.max(0, Math.floor((t - latency - tl.Tb0 + early) / tl.barDur));
+  const k = slotAt(tl, Math.max(0, Math.floor((t - latency - tl.Tb0 + early) / tl.barDur))).k;
   const want = tl.seq[k % n];
   const prev = tl.seq[(k - 1 + n) % n];
   return { a: model(want), b: want === prev ? null : model(prev) };
@@ -116,7 +178,7 @@ export function judge(
   const decided: number[] = [];
   for (let k = 0; k < bars; k++) {
     if (results[k]) continue;
-    const T = tl.Tb0 + k * tl.barDur;
+    const T = barStart(tl, k);
     if (!force && now < T - 0.3) break;
     const r = scoreBar(T, tl.barDur, tl.beat, strums, latency);
     const deadline = T + tl.barDur - 0.3 * tl.beat + latency + 0.55;
@@ -177,7 +239,7 @@ export function tally(
   results.forEach((r, k) => {
     if (!r) return;
     const name = tl.seq[k % tl.seq.length];
-    const T = tl.Tb0 + k * tl.barDur;
+    const T = barStart(tl, k);
     const into = (out.into[name] ??= [0, 0]);
     out[r.status]++;
     out.strip.push(r.status);

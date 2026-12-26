@@ -35,13 +35,51 @@ export const doneToday = (s: State, b: Block, now = Date.now()): boolean =>
 export function streak(s: State, now = Date.now()): number {
   const days = new Set(s.sessions.map((x) => dayKey(x.ts)));
   const d = new Date(now);
-  if (!days.has(dayKey(d.getTime()))) d.setDate(d.getDate() - 1);
+  const has = () => days.has(dayKey(d.getTime()));
+  const back = () => d.setDate(d.getDate() - 1);
+  // Today does not count against the streak until it is over.
+  if (!has()) back();
   let n = 0;
-  while (days.has(dayKey(d.getTime()))) {
-    n++;
-    d.setDate(d.getDate() - 1);
+  let sinceGrace = 7;
+  for (;;) {
+    if (has()) {
+      n++;
+      sinceGrace++;
+      back();
+      continue;
+    }
+    // One missed day is forgiven, as long as the week before it was played: life happens.
+    back();
+    if (sinceGrace >= 7 && has() && n > 0) {
+      sinceGrace = 0;
+      continue;
+    }
+    if (n === 0 && has()) {
+      // Yesterday was missed and today is not played yet: the streak is still alive.
+      sinceGrace = 0;
+      continue;
+    }
+    return n;
   }
-  return n;
+}
+
+/** Marks worth a moment: total minutes played and days in a row. */
+const MINUTE_MARKS = [10, 30, 60, 120, 300, 600, 1200];
+const STREAK_MARKS = [3, 7, 14, 30, 60, 100];
+const hours = (m: number): string => (m < 60 ? `${m} minutes` : m === 60 ? 'One hour' : `${m / 60} hours`);
+
+/** Milestones passed by the playing done since `since` (a timestamp). */
+export function milestones(s: State, since: number, now = Date.now()): string[] {
+  const out: string[] = [];
+  const before = { ...s, sessions: s.sessions.filter((x) => x.ts < since) };
+  const [m0, m1] = [totalMinutes(before), totalMinutes(s)];
+  const m = [...MINUTE_MARKS].reverse().find((x) => m0 < x && m1 >= x);
+  if (m) out.push(`${hours(m)} of playing in total`);
+  const [s0, s1] = [streak(before, now), streak(s, now)];
+  const st = [...STREAK_MARKS].reverse().find((x) => s0 < x && s1 >= x);
+  if (st) out.push(`${st} days in a row`);
+  if (!before.sessions.length && s.sessions.length) out.push('Your first run');
+  return out;
 }
 
 export const mmss = (sec: number): string => {
@@ -50,7 +88,9 @@ export const mmss = (sec: number): string => {
 };
 
 const EMPTY: PieceStat = { bpm: 60, cleared: [], runs: 0, last: 0, lastPct: null, lastText: '' };
-export const stat = (s: State, key: string): PieceStat => s.stats[key] ?? EMPTY;
+/** A piece's standing. One never played starts at the tempo the player chose when setting up. */
+export const stat = (s: State, key: string): PieceStat =>
+  s.stats[key] ?? (s.settings.startBpm === 60 ? EMPTY : { ...EMPTY, bpm: s.settings.startBpm });
 export const best = (s: State, key: string): number => Math.max(0, ...stat(s, key).cleared);
 export const knows = (s: State, c: ChordName): boolean => s.known.includes(c);
 
@@ -91,7 +131,7 @@ export function stage(s: State, loop: Loop): Stage {
   const top = best(s, `loop:${loop.id}`);
   const status: StageStatus = missing.length
     ? 'locked'
-    : top >= 80
+    : top >= (loop.easy ? 60 : 72)
       ? 'done'
       : ready === pairs.length
         ? 'ready'
@@ -103,6 +143,9 @@ export const stages = (s: State): Stage[] => LOOPS.map((l) => stage(s, l));
 export const currentStage = (s: State): Stage | null =>
   stages(s).find((x) => x.status === 'ready' || x.status === 'training') ?? null;
 
+const BARRE: ChordName[] = ['F', 'Bm', 'F#m'];
+const hard = (missing: ChordName[]): number => (missing.some((c) => BARRE.includes(c)) ? 1 : 0);
+
 /** The chord to learn next: the usual first shapes early on, later whichever unlocks the nearest loop. */
 export function nextChord(s: State): { chord: ChordName; unlocks: Loop | null } | null {
   if (s.known.length < 5) {
@@ -111,7 +154,8 @@ export function nextChord(s: State): { chord: ChordName; unlocks: Loop | null } 
   }
   const locked = stages(s)
     .filter((x) => x.status === 'locked')
-    .sort((a, b) => a.missing.length - b.missing.length);
+    // Easy shapes before barre chords, then whichever loop is nearest.
+    .sort((a, b) => hard(a.missing) - hard(b.missing) || a.missing.length - b.missing.length);
   return locked.length ? { chord: locked[0].missing[0], unlocks: locked[0].loop } : null;
 }
 
@@ -134,9 +178,20 @@ export function plan(s: State, now = Date.now()): Block[] {
   const all = allPairs(s);
   const played = all.filter((k) => stat(s, k).runs > 0);
   const unplayed = all.filter((k) => !stat(s, k).runs);
+  // No block runs longer than this: a beginner's hand needs variety more than volume.
+  const CAP = 3;
+  // The player's own songs and the built-in loops take turns, day by day.
+  const mine = s.songs.filter((x) => x.seq.every((c) => knows(s, c)));
+  const dayN = Math.floor(now / 864e5);
+  const song = mine.length && (!cur || dayN % 2 === 0) ? mine[Math.floor(dayN / 2) % mine.length] : null;
+  const closing = song || cur ? Math.min(CAP, Math.max(1, Math.round(rest * 0.4))) : 0;
+  const pairMins = Math.max(0, rest - closing);
+  // A longer daily goal means more pairs, not longer ones.
+  const maxPicks = Math.max(1, Math.min(5, Math.ceil(pairMins / CAP)));
+
   const pick: Block[] = [];
   const add = (k: string | undefined, why: string, ifSolid?: string) => {
-    if (!k || pick.length >= 2 || pick.some((p) => p.key === k)) return;
+    if (!k || pick.length >= Math.max(2, maxPicks) || pick.some((p) => p.key === k)) return;
     pick.push({ key: k, mins: 1, why: ifSolid && (stat(s, k).lastPct ?? 0) >= 0.85 ? ifSolid : why });
   };
   if (cur) {
@@ -153,30 +208,44 @@ export function plan(s: State, now = Date.now()): Block[] {
   add([...played].sort((a, b) => stat(s, a).last - stat(s, b).last)[0], 'Left alone the longest.');
   unplayed.forEach((k) => add(k, 'A new pair.'));
 
-  const loopMins = cur ? Math.max(1, Math.round(rest * 0.4)) : 0;
-  const pairMins = rest - loopMins;
-  if (pick.length === 1) pick[0].mins = Math.max(1, pairMins);
-  else if (pick.length === 2) {
-    pick[0].mins = Math.max(1, Math.ceil(pairMins / 2));
-    pick[1].mins = Math.max(1, Math.floor(pairMins / 2));
-  }
+  // Share the pair minutes out, a minute at a time, never past the cap and never past the goal.
+  if (pairMins < pick.length) pick.length = Math.max(pairMins > 0 ? 1 : 0, pairMins);
+  let left = pairMins - pick.length;
+  for (let i = 0; left > 0 && pick.some((p) => p.mins < CAP); i = (i + 1) % pick.length)
+    if (pick[i].mins < CAP) {
+      pick[i].mins++;
+      left--;
+    }
   blocks.push(...pick);
 
-  // The player's own songs and the built-in loops take turns, day by day.
-  const mine = s.songs.filter((x) => x.seq.every((c) => knows(s, c)));
-  const dayN = Math.floor(now / 864e5);
-  const song = mine.length && (!cur || dayN % 2 === 0) ? mine[Math.floor(dayN / 2) % mine.length] : null;
   if (song)
     blocks.push({
       key: `song:${song.id}`,
-      mins: loopMins || Math.max(1, Math.round(rest * 0.4)),
+      mins: closing,
       why: 'Your song. Play it end to end with the band, and do not stop for mistakes.',
     });
   else if (cur)
     blocks.push({
       key: `loop:${cur.loop.id}`,
-      mins: loopMins,
+      mins: closing,
       why: 'Play it end to end with the band. Do not stop for mistakes.',
+    });
+  // With only a couple of chords the plan runs out before the goal does. The best use of the
+  // spare minutes is the next shape, not ten minutes of one change.
+  const planned = blocks.reduce((n, b) => n + b.mins, 0);
+  const ahead = nextChord(s);
+  if (planned > 0 && planned <= s.settings.goal - 2 && !s.learning && ahead && all.length <= 3)
+    blocks.push({
+      key: `shape:${ahead.chord}`,
+      mins: 1,
+      why: `A look ahead: one minute on ${ahead.chord}, the next chord worth learning.`,
+    });
+  // One chord known and nothing being learned: the next shape is the whole plan, not a dead end.
+  else if (!blocks.length && !s.learning && ahead)
+    blocks.push({
+      key: `shape:${ahead.chord}`,
+      mins: 1,
+      why: `Your next shape: ${ahead.chord}. Two chords make your first change.`,
     });
   return blocks;
 }

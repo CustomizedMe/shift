@@ -4,7 +4,7 @@ All of this lives in `src/engine/` and runs on plain arrays of samples, so it ca
 
 ## 1. From sound to a chord profile
 
-A strum is a few hundred milliseconds of audio. The engine takes a window of 8192 samples (about 170 ms at 48 kHz), applies a Hann window, and measures the energy at every semitone from E3 to E6 with the Goertzel algorithm. That range is what phone and laptop mics hear well; the bottom octave of the guitar barely registers on them, so the engine relies on its overtones instead.
+A strum is a few hundred milliseconds of audio. The engine takes a window of about 170 ms (8192 samples at 48 kHz, scaled to the rate the mic really runs at), applies a Hann window, and measures the energy at every semitone from E3 to E6 with the Goertzel algorithm. That range is what phone and laptop mics hear well; the bottom octave of the guitar barely registers on them, so the engine relies on its overtones instead.
 
 Energies are folded into 12 pitch classes (C, C#, D, ...) and normalised. The result is a 12-number profile: which notes are ringing, and how strongly.
 
@@ -24,6 +24,8 @@ The bias is deliberate: it is better to miss a wrong chord than to tell a beginn
 - Strums are found as sharp rises in a band between 70 and 900 Hz, with a noise floor that adapts to the room.
 - During the count-in the app listens for its own clicks in a separate, higher band. The gap between when a click was scheduled and when the mic heard it is the round-trip delay of that speaker, room and mic. It is subtracted from every strum, so Bluetooth speakers and slow sound cards do not make you "late".
 - With speakers, the band bleeds into the mic. The engine learns how loud that bleed is and ignores onsets it explains. Headphones remove the problem.
+- Through headphones none of that works, because the mic never hears the click. The delay then comes from a strum-along check in Settings (eight clicks, the typical gap between click and strum), and falls back to what the browser reports.
+- While the mic scores through a speaker, the band is reduced to hats and a shaker above 6 kHz. Strums are found below 900 Hz and chords are read below 1.4 kHz, so the two do not meet. This is tested against a simulated hat, not yet against real phone speakers.
 - A bar is on the beat when the right chord's strum falls inside a tolerance window around beat 1. The window narrows a little as the tempo rises.
 
 ## 4. Single strings

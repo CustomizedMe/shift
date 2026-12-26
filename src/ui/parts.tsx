@@ -1,6 +1,7 @@
 /** Small pieces shared by the screens. */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CHORDS, LADDER, type ChordName } from '../music/chords';
+import { calm } from './haptics';
 
 /** The daily ring: minutes played against the goal. */
 export function Ring({ value, goal }: { value: number; goal: number }) {
@@ -30,8 +31,10 @@ export function Ring({ value, goal }: { value: number; goal: number }) {
 
 /** A number that counts up to its value. */
 export function CountUp({ to, ms = 700 }: { to: number; ms?: number }) {
-  const [n, setN] = useState(0);
+  const [n, setN] = useState(() => (calm() ? to : 0));
   useEffect(() => {
+    // Asked for less motion: the number is simply there.
+    if (calm()) return;
     const t0 = performance.now();
     let raf = 0;
     const tick = (t: number) => {
@@ -42,11 +45,11 @@ export function CountUp({ to, ms = 700 }: { to: number; ms?: number }) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [to, ms]);
-  return <>{n}</>;
+  return <>{calm() ? to : n}</>;
 }
 
 /** The tempo ladder: lit for tempos passed, grey for the next one. */
-export function Ladder({ cleared, next }: { cleared: number[]; next: number }) {
+export function Ladder({ cleared, next, fresh }: { cleared: number[]; next: number; fresh?: number }) {
   return (
     <div
       className="ladder"
@@ -54,7 +57,10 @@ export function Ladder({ cleared, next }: { cleared: number[]; next: number }) {
       aria-label={cleared.length ? `Cleared up to ${Math.max(...cleared)} BPM` : 'No tempo cleared yet'}
     >
       {LADDER.map((b) => (
-        <i key={b} className={cleared.includes(b) ? 'c' : b === next ? 'n' : ''} />
+        <i
+          key={b}
+          className={`${cleared.includes(b) ? 'c' : b === next ? 'n' : ''}${b === fresh ? ' new' : ''}`}
+        />
       ))}
     </div>
   );
@@ -119,6 +125,14 @@ export function Diagram({ chord }: { chord: ChordName }) {
         <path key={`f${i}`} d={`M10 ${22 + 20 * i}H90`} strokeWidth="1.2" />
       ))}
       <path d="M9 22H91" strokeWidth="4" />
+      {barres(c.frets, c.fingers).map((b) => (
+        <path
+          key={`b${b.fret}`}
+          d={`M${10 + 16 * b.from} ${22 + 20 * (b.fret - 0.5)}H${10 + 16 * b.to}`}
+          strokeWidth="13.6"
+          strokeLinecap="round"
+        />
+      ))}
       {c.frets.map((f, i) => {
         const x = 10 + 16 * i;
         if (f === 0) return <circle key={i} cx={x} cy="10" r="3.6" strokeWidth="1.4" />;
@@ -148,6 +162,22 @@ export function Diagram({ chord }: { chord: ChordName }) {
   );
 }
 
+/** One finger laid flat across several strings: drawn as a bar, the way chord books draw it. */
+function barres(
+  frets: readonly number[],
+  fingers: readonly number[],
+): { fret: number; from: number; to: number }[] {
+  const out: { fret: number; from: number; to: number }[] = [];
+  for (let g = 1; g <= 4; g++) {
+    const on = fingers.map((f, i) => (f === g && frets[i] > 0 ? i : -1)).filter((i) => i >= 0);
+    if (on.length >= 2 && on.every((i) => frets[i] === frets[on[0]]))
+      out.push({ fret: frets[on[0]], from: on[0], to: on[on.length - 1] });
+  }
+  return out;
+}
+
+const FOCUSABLE = 'button:not([disabled]), [href], input, select, textarea, audio, summary, [tabindex="0"]';
+
 /** A full-screen practice surface that behaves as a dialog. */
 export function Stage({
   label,
@@ -160,15 +190,46 @@ export function Stage({
   children: ReactNode;
   light?: ReactNode;
 }) {
+  const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    // Keyboard and screen-reader focus moves into the dialog, stays inside it, and goes back
+    // to where it was when the dialog closes.
+    const before = document.activeElement as HTMLElement | null;
+    const box = el.current;
+    box?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !box) return;
+      const items = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+      if (!items.length) return e.preventDefault();
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || at === box)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && at === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    box?.addEventListener('keydown', onKey);
     return () => {
       document.body.style.overflow = prev;
+      box?.removeEventListener('keydown', onKey);
+      before?.focus?.();
     };
   }, []);
   return (
-    <div className={`stage ${className}`} role="dialog" aria-modal="true" aria-label={label}>
+    <div
+      ref={el}
+      tabIndex={-1}
+      className={`stage ${className}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label={label}
+    >
       {light ?? <div className="stage-light" />}
       <div className="in">{children}</div>
     </div>

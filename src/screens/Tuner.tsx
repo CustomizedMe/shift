@@ -7,6 +7,16 @@ import { STRING_HZ } from '../engine/dsp';
 import { OPEN, Tuner as TunerState, type TunerView } from '../engine/tuner';
 import { Stage } from '../ui/parts';
 
+const TICKS = Array.from({ length: 21 }, (_, i) => (i - 10) * 5);
+/** An SVG arc around (cx, cy), angles in degrees with 0 pointing up. */
+function arc(cx: number, cy: number, r: number, from: number, to: number): string {
+  const p = (deg: number) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(cx + r * Math.cos(a)).toFixed(1)} ${(cy + r * Math.sin(a)).toFixed(1)}`;
+  };
+  return `M${p(from)}A${r} ${r} 0 0 1 ${p(to)}`;
+}
+
 const NO_MIC =
   'The mic is not available in this view. Tap a string below and tune by ear until the two notes match.';
 
@@ -72,29 +82,48 @@ export function Tuner() {
         </button>
         <span className="small muted">Standard tuning</span>
       </div>
+      <div className={`dial${active ? '' : ' idle'}${active && v.inTune ? ' ok' : ''}`}>
+        <svg viewBox="0 0 300 176" role="img" aria-label="Tuning dial">
+          <path className="dial-arc" d={arc(150, 168, 132, -72, 72)} />
+          <path className="dial-zone" d={arc(150, 168, 132, -7.2, 7.2)} />
+          {TICKS.map((c) => {
+            const a = ((c * 1.44 - 90) * Math.PI) / 180;
+            const r0 = c % 25 === 0 ? 106 : 118;
+            return (
+              <line
+                key={c}
+                className={c === 0 ? 'mid' : ''}
+                x1={150 + r0 * Math.cos(a)}
+                y1={168 + r0 * Math.sin(a)}
+                x2={150 + 128 * Math.cos(a)}
+                y2={168 + 128 * Math.sin(a)}
+              />
+            );
+          })}
+          <g
+            className="dial-needle"
+            style={{ transform: `rotate(${Math.max(-50, Math.min(50, cents)) * 1.44}deg)` }}
+          >
+            <path d="M150 168L147.5 60L150 40L152.5 60Z" />
+          </g>
+          <circle className="dial-hub" cx="150" cy="168" r="9" />
+        </svg>
+        <div className="dial-note">{active ? OPEN[v.string] : ''}</div>
+        <div
+          className={`strobe${active && !v.inTune ? (cents < 0 ? ' flat' : ' sharp') : ''}`}
+          style={{ animationDuration: `${Math.max(0.25, Math.min(4, 14 / Math.max(1, Math.abs(cents))))}s` }}
+          aria-hidden="true"
+        />
+      </div>
       <div style={{ textAlign: 'center' }}>
-        <div className={`tn${active && v.inTune ? ' ok' : ''}`}>{active ? OPEN[v.string] : '·'}</div>
-        <div className="num" style={{ fontSize: 20, marginTop: 8, minHeight: 28 }}>
+        <div className="num" style={{ fontSize: 20, minHeight: 28 }}>
           {!active
-            ? ''
+            ? 'Pluck a string'
             : v.inTune
               ? 'in tune'
               : v.far
                 ? `hearing ${v.heard} · far too ${cents < 0 ? 'low' : 'high'}`
                 : `${cents > 0 ? '+' : ''}${Math.round(cents)} cents`}
-        </div>
-      </div>
-      <div>
-        <div className="gauge" role="img" aria-label="Tuning gauge">
-          <div
-            className={`needle${active ? (v.inTune ? ' ok' : '') : ' idle'}`}
-            style={{ left: `${50 + Math.max(-50, Math.min(50, cents)) * 0.9}%` }}
-          />
-        </div>
-        <div className="row small muted" style={{ marginTop: 6 }}>
-          <span>too low</span>
-          <span>in tune</span>
-          <span>too high</span>
         </div>
       </div>
       <div className="note" aria-live="polite">

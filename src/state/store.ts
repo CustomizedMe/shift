@@ -19,6 +19,14 @@ export interface PieceStat {
   /** Share of changes on the beat last time, 0 to 1. */
   lastPct: number | null;
   lastText: string;
+  /** Clean runs in a row at the current tempo. Two move it up. */
+  passes?: number;
+  /** Runs in a row that were too fast. Two move it down. */
+  fails?: number;
+  /** Best count of clean changes in one minute with no beat. */
+  cpm?: number;
+  /** Tempos cleared on the player's own rating, with no mic to confirm. */
+  self?: number[];
 }
 
 export interface Session {
@@ -63,6 +71,16 @@ export interface Settings {
   mic: boolean;
   /** Measured speaker-to-mic delay, seconds. */
   latency: number | null;
+  /** Measured delay through headphones, seconds: found by strumming along to a click. */
+  phonesLatency: number | null;
+  /** Cut long pair drills into one-minute sets with a breather between. */
+  sets: boolean;
+  /** Buzz the phone on each verdict, where the phone can. */
+  haptics: boolean;
+  /** The tempo a pair starts at before it has been played: set by how the player's changes feel. */
+  startBpm: number;
+  /** The first-weeks advice has been read and put away. */
+  tipsSeen: boolean;
   /** Manual timing correction, ms. */
   nudge: number;
   /** Minutes a day. */
@@ -108,6 +126,11 @@ export function fresh(): State {
       volume: 'med',
       mic: false,
       latency: null,
+      phonesLatency: null,
+      sets: true,
+      haptics: true,
+      startBpm: 60,
+      tipsSeen: false,
       nudge: 0,
       goal: 10,
       leftHanded: false,
@@ -131,6 +154,10 @@ function cleanStat(v: unknown): PieceStat | null {
     last: num(x.last, 0, 1e14, 0),
     lastPct: typeof x.lastPct === 'number' ? num(x.lastPct, 0, 1, 0) : null,
     lastText: typeof x.lastText === 'string' ? x.lastText.slice(0, 60) : '',
+    passes: num(x.passes, 0, 2, 0),
+    cpm: num(x.cpm, 0, 200, 0),
+    fails: num(x.fails, 0, 2, 0),
+    self: arr(x.self).filter((b): b is number => LADDER.includes(b as number)),
   };
 }
 
@@ -154,7 +181,12 @@ export function adopt(input: unknown): State {
         arr(x.seq).every(isChord),
     )
     .slice(0, 30)
-    .map((x) => ({ id: x.id as string, name: (x.name as string).slice(0, 40), seq: x.seq as ChordName[] }));
+    .map((x) => ({
+      id: x.id as string,
+      name: (x.name as string).slice(0, 40),
+      seq: x.seq as ChordName[],
+      ...(LADDER.includes(x.bpm as number) ? { bpm: x.bpm as number } : {}),
+    }));
   // Version 1 kept these under "pairs", with "pair" naming the piece in each session.
   const stats = obj(o.stats ?? o.pairs);
   for (const k of Object.keys(stats)) {
@@ -210,6 +242,11 @@ export function adopt(input: unknown): State {
           : 'med',
     mic: !!st.mic,
     latency: typeof st.latency === 'number' ? num(st.latency, 0, 0.6, 0.08) : null,
+    phonesLatency: typeof st.phonesLatency === 'number' ? num(st.phonesLatency, 0, 0.6, 0.1) : null,
+    sets: st.sets !== false,
+    haptics: st.haptics !== false,
+    startBpm: [50, 60, 80].includes(st.startBpm as number) ? (st.startBpm as number) : 60,
+    tipsSeen: st.tipsSeen === true,
     nudge: num(st.nudge, -200, 300, 0),
     goal: [5, 10, 15, 20].includes(st.goal as number) ? (st.goal as number) : 10,
     leftHanded: !!st.leftHanded,

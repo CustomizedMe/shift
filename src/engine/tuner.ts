@@ -193,7 +193,13 @@ export class StringCheck {
       this.count = 1;
     }
     if (this.count !== 2) return -1;
-    const hit = this.frets.findIndex((f, k) => f >= 0 && !this.ok[k] && this.want(k) === midi);
+    let hit = this.frets.findIndex((f, k) => f >= 0 && !this.ok[k] && this.want(k) === midi);
+    // A small mic often hears a thick string an octave up (its overtone is louder than the note
+    // itself). For the string being asked for, that still means the right fret.
+    // Not when another string of this chord really is that note: then it was most likely that
+    // other string ringing on, and the asked-for string has still not been heard.
+    const elsewhere = this.frets.some((f, k) => k !== s && f >= 0 && this.want(k) === midi);
+    if (hit < 0 && s <= 3 && midi === this.want(s) + 12 && !elsewhere) hit = s;
     if (hit >= 0) {
       this.ok[hit] = true;
       const n = this.next();
@@ -203,7 +209,9 @@ export class StringCheck {
         : `The ${STRING[hit]} string rings. Now the ${STRING[n]} string.`;
       return hit;
     }
-    const onString = midi - TUNING[s];
+    // Read the fret on the asked-for string, allowing for the same octave slip.
+    const direct = midi - TUNING[s];
+    const onString = direct > 5 && direct - 12 >= 0 ? direct - 12 : direct;
     if (onString >= 0 && onString <= 5 && onString !== this.frets[s]) {
       const f = this.frets[s];
       this.message = `On the ${STRING[s]} string I hear ${noteName(midi)}${onString ? `, fret ${onString}` : ', the open string'}. It should be ${noteName(this.want(s))}${f ? `, fret ${f}` : ', open'}. Check which fret that finger is on.`;

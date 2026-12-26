@@ -6,6 +6,7 @@
  */
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { CHORDS, type ChordName } from '../music/chords';
+import { calm } from './haptics';
 
 const NUT = 12; // percent of width
 const SPAN = 100 - NUT;
@@ -160,8 +161,13 @@ export const Neck = forwardRef<NeckHandle, Props>(function Neck(
         g.closePath();
         g.fill();
         const phase = Math.sin((now / 1000) * 2 * Math.PI * (17 + s * 2.3));
-        g.shadowColor = 'rgba(198,244,50,0.85)';
-        g.shadowBlur = Math.min(14, swing * 3);
+        // A soft glow drawn as one wide faint stroke: a canvas blur per string is costly on phones.
+        g.strokeStyle = 'rgba(198,244,50,0.16)';
+        g.lineWidth = thick + Math.min(10, swing * 2.4);
+        g.beginPath();
+        g.moveTo(x0, y);
+        g.lineTo(W, y);
+        g.stroke();
         g.strokeStyle = colour;
         g.lineWidth = thick;
         g.beginPath();
@@ -172,7 +178,6 @@ export const Neck = forwardRef<NeckHandle, Props>(function Neck(
           else g.moveTo(x, yy);
         }
         g.stroke();
-        g.shadowBlur = 0;
       } else {
         g.beginPath();
         g.moveTo(x0, y);
@@ -255,6 +260,7 @@ export const Neck = forwardRef<NeckHandle, Props>(function Neck(
 
   useImperativeHandle(ref, () => ({
     strum(up = false, strength = 1) {
+      if (calm()) return;
       const m = motion.current;
       const now = performance.now();
       let k = 0;
@@ -269,6 +275,7 @@ export const Neck = forwardRef<NeckHandle, Props>(function Neck(
     },
     pick: sweep,
     ring(s, strength = 1) {
+      if (calm()) return;
       const m = motion.current;
       m.amp[s] = strength;
       m.at[s] = performance.now();

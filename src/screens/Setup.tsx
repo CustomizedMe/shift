@@ -153,7 +153,7 @@ export function Setup({ pieceKey }: { pieceKey: string }) {
         label="Play with"
         hint={
           cfg.mic && cfg.sound === 'band' && !s.settings.phones
-            ? 'While the mic is scoring, the band stays quiet so it can hear your guitar. With headphones on, the band plays too: say so under Progress.'
+            ? 'Through a speaker, only the hats play while the mic scores, so it can hear your guitar. With headphones the whole band plays.'
             : undefined
         }
       >
@@ -191,6 +191,33 @@ export function Setup({ pieceKey }: { pieceKey: string }) {
           label="Scoring"
         />
       </Field>
+      {cfg.mic ? (
+        <Field label="Listening through">
+          <Seg<'no' | 'yes'>
+            value={s.settings.phones ? 'yes' : 'no'}
+            options={[
+              ['no', 'Speaker'],
+              ['yes', 'Headphones'],
+            ]}
+            onChange={(v) => update((d) => void (d.settings.phones = v === 'yes'))}
+            label="Listening through"
+          />
+          {s.settings.phones && s.settings.phonesLatency == null ? (
+            <button className="btn wide sm" onClick={() => app.show({ t: 'calibrate' })}>
+              Do the 20 second timing check first
+            </button>
+          ) : null}
+        </Field>
+      ) : null}
+      {p.kind === 'pair' ? (
+        <button
+          className="btn wide sm"
+          style={{ marginTop: 18 }}
+          onClick={() => app.show({ t: 'free', key: p.key })}
+        >
+          One-minute changes, no beat{stat(s, p.key).cpm ? ` · best ${stat(s, p.key).cpm}` : ''}
+        </button>
+      ) : null}
       <button className="btn solid wide" style={{ marginTop: 22 }} onClick={start}>
         Start · {first}
       </button>

@@ -5,12 +5,13 @@ import { micPossible } from '../audio/mic';
 import { CHORDS, FIRST_CHORDS, ORDER, tooAlike, type ChordName } from '../music/chords';
 import { hearPair } from '../state/stats';
 import { getState, update } from '../state/store';
-import { Diagram } from '../ui/parts';
+import { Diagram, Field, Seg } from '../ui/parts';
 
 export function Welcome() {
   const app = useApp();
   const [step, setStep] = useState(0);
   const [picked, setPicked] = useState<ChordName[]>([]);
+  const [feel, setFeel] = useState<50 | 60 | 80>(60);
   const toggle = (c: ChordName) => setPicked((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
 
   const begin = (known: ChordName[]) => {
@@ -18,6 +19,7 @@ export function Welcome() {
       d.known = ORDER.filter((c) => known.includes(c));
       d.learning = known.length < 2 ? (FIRST_CHORDS.find((c) => !known.includes(c)) ?? null) : null;
       d.onboarded = true;
+      d.settings.startBpm = known.length >= 2 ? feel : 60;
     });
     app.go('today');
     const pair = hearPair(getState(), tooAlike);
@@ -61,7 +63,8 @@ export function Welcome() {
             <span>
               <strong>The tempo climbs when you are ready.</strong>{' '}
               <span className="muted">
-                Eight of ten changes on the beat moves you up a step. Pairs become loops, loops become songs.
+                Eight of ten changes on the beat, two runs in a row, moves you up a step. Pairs become loops,
+                loops become songs.
               </span>
             </span>
           </div>
@@ -94,6 +97,29 @@ export function Welcome() {
           </button>
         ))}
       </div>
+      {picked.length >= 2 ? (
+        <Field
+          label="Changing between them feels"
+          hint={
+            feel === 50
+              ? 'Pairs start at 50 BPM. There is a 40 below it if you need it.'
+              : feel === 80
+                ? 'Pairs start at 80 BPM, so you are not held back. A rough run brings it down.'
+                : 'Pairs start at 60 BPM, one change every four slow beats.'
+          }
+        >
+          <Seg<'50' | '60' | '80'>
+            value={String(feel) as '50' | '60' | '80'}
+            options={[
+              ['50', 'New to me'],
+              ['60', 'Slow'],
+              ['80', 'Comfortable'],
+            ]}
+            onChange={(v) => setFeel(Number(v) as 50 | 60 | 80)}
+            label="Changing between them feels"
+          />
+        </Field>
+      ) : null}
       <div className="stack" style={{ marginTop: 18 }}>
         <button className="btn solid wide" disabled={picked.length < 2} onClick={() => begin(picked)}>
           {picked.length < 2 ? 'Tick at least two' : `Start with ${picked.length} chords`}

@@ -2,7 +2,16 @@
 import { describe, expect, it } from 'vitest';
 import { LADDER, LOOPS, pairKey, pairsIn, parseSong, piece } from '../src/music/chords';
 import { adopt, fresh } from '../src/state/store';
-import { allPairs, currentStage, dayKey, doneToday, nextChord, plan, streak } from '../src/state/stats';
+import {
+  allPairs,
+  currentStage,
+  dayKey,
+  doneToday,
+  milestones,
+  nextChord,
+  plan,
+  streak,
+} from '../src/state/stats';
 
 const DAY = 86400000;
 const NOW = new Date(2026, 5, 10, 12).getTime();
@@ -83,7 +92,9 @@ describe('the daily plan', () => {
       for (const b of blocks) {
         const p = piece(b.key, s.songs);
         expect(p, b.key).not.toBeNull();
-        for (const c of p!.seq) expect(s.known).toContain(c);
+        // The one exception is a look ahead at the next chord, which is new by design.
+        if (p!.kind !== 'shape') for (const c of p!.seq) expect(s.known).toContain(c);
+        expect(b.mins).toBeLessThanOrEqual(3);
       }
       expect(new Set(blocks.map((b) => b.key)).size).toBe(blocks.length);
     }
@@ -95,11 +106,50 @@ describe('the daily plan', () => {
     expect(plan(s, NOW)[0].key).toBe('shape:Dm');
   });
 
-  it('has nothing to plan before two chords are known', () => {
+  it('gives a two-chord player variety instead of ten minutes of one change', () => {
     const s = fresh();
-    s.known = ['Em'];
-    expect(allPairs(s)).toEqual([]);
-    expect(plan(s, NOW)).toEqual([]);
+    s.known = ['Em', 'Am'];
+    const blocks = plan(s, NOW);
+    expect(blocks.map((b) => b.key)).toEqual(['Em|Am', 'loop:two-minor', 'shape:E']);
+    expect(blocks[0].mins).toBeLessThanOrEqual(3);
+  });
+
+  it('never plans past the goal, with or without a song or an open loop', () => {
+    for (const goal of [5, 10, 15, 20]) {
+      const s = fresh();
+      s.known = ['Em', 'G', 'D'];
+      s.settings.goal = goal;
+      s.songs = [{ id: 'x', name: 'Mine', seq: ['Em', 'G', 'D', 'G'] }];
+      for (const now of [NOW, NOW + DAY]) {
+        const total = plan(s, now).reduce((n, b) => n + b.mins, 0);
+        expect(total, `goal ${goal}`).toBeLessThanOrEqual(goal);
+        expect(total).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('gives a longer goal more pairs, not longer ones', () => {
+    const s = fresh();
+    s.known = ['Em', 'Am', 'E', 'A', 'D', 'G', 'C'];
+    s.settings.goal = 20;
+    const blocks = plan(s, NOW);
+    expect(blocks.length).toBeGreaterThanOrEqual(5);
+    expect(blocks.reduce((n, b) => n + b.mins, 0)).toBeGreaterThanOrEqual(15);
+  });
+
+  it('never leaves a player with nothing to do', () => {
+    const none = fresh();
+    expect(allPairs(none)).toEqual([]);
+    expect(plan(none, NOW).map((b) => b.key)).toEqual(['shape:Em']);
+    const one = fresh();
+    one.known = ['Em'];
+    expect(plan(one, NOW).map((b) => b.key)).toEqual(['shape:Am']);
+  });
+
+  it('suggests easy shapes before barre chords', () => {
+    const s = fresh();
+    s.known = ['Em', 'Am', 'E', 'A', 'D', 'G', 'C', 'Dm', 'Fmaj7', 'Cadd9'];
+    expect(['F', 'Bm', 'F#m']).not.toContain(nextChord(s)!.chord);
   });
 
   it('counts a block as done once half of it is played today', () => {
@@ -131,7 +181,36 @@ describe('the streak', () => {
     expect(streak(s, NOW)).toBe(4);
     add(6);
     expect(streak(s, NOW)).toBe(4);
+  });
+
+  it('forgives one missed day, not two', () => {
+    const s = fresh();
+    const add = (daysAgo: number) =>
+      s.sessions.push({ ts: NOW - daysAgo * DAY, key: 'Em|G', secs: 120, bpm: 60 } as never);
+    [0, 1, 3, 4, 5].forEach(add);
+    expect(streak(s, NOW)).toBe(5);
+    [8, 9].forEach(add);
+    expect(streak(s, NOW)).toBe(5);
     expect(dayKey(NOW)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('milestones', () => {
+  const at = (daysAgo: number, id: string, plus = 0) =>
+    ({ id, ts: NOW - daysAgo * DAY + plus, key: 'Em|G', secs: 120, bpm: 60 }) as never;
+  it('marks the third day in a row once, not on every run that day', () => {
+    const s = fresh();
+    s.sessions.push(at(2, 'a'), at(1, 'b'), at(0, 'c'));
+    expect(milestones(s, NOW, NOW)).toContain('3 days in a row');
+    s.sessions.push(at(0, 'd', 1000));
+    expect(milestones(s, NOW + 1000, NOW + 1000)).not.toContain('3 days in a row');
+  });
+  it('marks the first run and the first ten minutes', () => {
+    const s = fresh();
+    s.sessions.push(at(0, 'a'));
+    expect(milestones(s, NOW, NOW)).toContain('Your first run');
+    for (let i = 1; i <= 4; i++) s.sessions.push(at(0, 'x' + i, i));
+    expect(milestones(s, NOW + 4, NOW + 4)).toContain('10 minutes of playing in total');
   });
 });
 

@@ -208,7 +208,9 @@ function step(f: Biquad, x: number): number {
 // Streaming listener
 // ---------------------------------------------------------------------------------------
 
-const SUB = 256; // samples per energy reading: about 5 ms
+const SUB = 256; // samples per energy reading at 48 kHz: about 5 ms
+/** The engine's sizes are written for 48 kHz and scaled to whatever rate the device really runs at. */
+const REF_RATE = 48000;
 const RING = 65536;
 /** Samples analysed per strum. Shorter answers sooner; this length scored the same as twice as long. */
 export const WINDOW = 8192;
@@ -267,6 +269,8 @@ export class Listener {
   private readonly ring = new Float32Array(RING);
   private readonly mask = RING - 1;
   private readonly size: number;
+  /** Samples per energy reading: always about 5 ms, whatever the sample rate. */
+  private readonly sub: number;
   private readonly win: Float32Array;
   private readonly lo: Biquad[];
   private readonly hi: Biquad;
@@ -291,7 +295,10 @@ export class Listener {
   constructor(sampleRate: number, opts: ListenerOptions) {
     this.sr = sampleRate;
     this.opts = opts;
-    this.size = opts.window ?? WINDOW;
+    const scale = sampleRate / REF_RATE;
+    // A Bluetooth mic can run at 16 kHz: the same stretch of time is then far fewer samples.
+    this.size = Math.max(1024, Math.min(RING / 2, Math.round((opts.window ?? WINDOW) * scale)));
+    this.sub = Math.max(48, Math.round(SUB * scale));
     this.win = hann(this.size);
     this.lo = [
       biquad('hp', 70, 0.707, sampleRate),
@@ -315,7 +322,7 @@ export class Listener {
       if (this.accN === 0) this.subAt = this.n;
       this.accN++;
       this.n++;
-      if (this.accN === SUB) this.reading();
+      if (this.accN === this.sub) this.reading();
     }
     this.flush();
   }
@@ -328,8 +335,8 @@ export class Listener {
   }
 
   private reading(): void {
-    const eLo = this.accLo / SUB;
-    const eHi = this.accHi / SUB;
+    const eLo = this.accLo / this.sub;
+    const eHi = this.accHi / this.sub;
     const t = (this.tBase ?? 0) + this.subAt / this.sr;
     this.accLo = this.accHi = this.accN = 0;
     this.level = Math.sqrt(eLo);

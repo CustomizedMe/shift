@@ -18,6 +18,21 @@ export function openMic(): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia(CONSTRAINTS);
 }
 
+/**
+ * Phones do not always honour the request to leave the sound alone. Returns a sentence for
+ * the player when the mic is still processing the sound in a way that hurts scoring, or null.
+ */
+export function micNote(stream: MediaStream): string | null {
+  const track = stream.getAudioTracks()[0];
+  const got = track?.getSettings?.();
+  if (!got) return null;
+  if (got.echoCancellation === true)
+    return 'This device is still filtering the mic for calls (echo cancelling is on), which can swallow strums while the click plays. Headphones avoid it.';
+  if (got.autoGainControl === true)
+    return 'This device is adjusting the mic level by itself, so quiet and loud strums may be judged unevenly.';
+  return null;
+}
+
 export function closeMic(stream: MediaStream | null | undefined): void {
   stream?.getTracks().forEach((t) => t.stop());
 }
@@ -48,7 +63,9 @@ export async function tap(
     src.connect(node);
     return () => {
       node.port.onmessage = null;
+      node.port.postMessage('stop');
       src.disconnect();
+      node.disconnect();
     };
   }
   // Older browsers: the same thing on the main thread.
@@ -92,12 +109,15 @@ export function pitchMeter(
   lp.type = 'lowpass';
   lp.frequency.value = fMax * 1.8;
   const an = ac.createAnalyser();
-  an.fftSize = 4096;
+  // About 85 ms of sound whatever the device's rate: enough for two cycles of the low E.
+  let size = 2048;
+  while (size < 32768 && size < (4096 * ac.sampleRate) / 48000) size *= 2;
+  an.fftSize = size;
   an.smoothingTimeConstant = 0;
   src.connect(hp);
   hp.connect(lp);
   lp.connect(an);
-  const buf = new Float32Array(4096);
+  const buf = new Float32Array(size);
   const timer = setInterval(() => {
     an.getFloatTimeDomainData(buf);
     onReading(readPitch(buf, ac.sampleRate, opts.fMin ?? 65, fMax));

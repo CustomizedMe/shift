@@ -8,8 +8,14 @@ class Capture extends AudioWorkletProcessor {
     this.buf = new Float32Array(this.size);
     this.n = 0;
     this.t0 = 0;
+    this.live = true;
+    // The page says when it is done; returning false then lets the browser free this processor.
+    this.port.onmessage = (e) => {
+      if (e.data === 'stop') this.live = false;
+    };
   }
   process(inputs) {
+    if (!this.live) return false;
     const ch = inputs[0] && inputs[0][0];
     if (!ch) return true;
     for (let i = 0; i < ch.length; i++) {

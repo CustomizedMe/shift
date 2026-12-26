@@ -1,7 +1,7 @@
 /** Loops real songs are built from, and the player's own songs. */
 import { useState } from 'react';
 import { useApp } from '../app/ctx';
-import { parseSong } from '../music/chords';
+import { LADDER, parseSong } from '../music/chords';
 import { best, knows, stages, stat } from '../state/stats';
 import { newId, update, useStore } from '../state/store';
 import { Ladder } from '../ui/parts';
@@ -11,6 +11,7 @@ export function Songs() {
   const s = useStore();
   const [name, setName] = useState('');
   const [text, setText] = useState('');
+  const [tempo, setTempo] = useState(0);
   const [confirm, setConfirm] = useState<string | null>(null);
   const parsed = parseSong(text);
 
@@ -24,10 +25,12 @@ export function Songs() {
           id: newId(),
           name: name.trim().slice(0, 40) || parsed.seq.join(' '),
           seq: parsed.seq,
+          ...(tempo ? { bpm: tempo } : {}),
         }),
     );
     setName('');
     setText('');
+    setTempo(0);
     app.toast('Added. It will take turns with the built-in loops in your session.');
   };
 
@@ -37,8 +40,8 @@ export function Songs() {
         <span className="brand">Songs</span>
       </div>
       <p className="muted" style={{ marginTop: 8 }}>
-        Pairs exist to serve these. A loop opens once you know its chords, and is ready to play through once
-        each change inside it has cleared 60 BPM.
+        Pairs exist to serve these. A loop opens once you know its chords, and you can play it through from
+        day one. It is ready for speed once each change inside it has cleared 60 BPM.
       </p>
 
       <div className="sec">
@@ -57,12 +60,24 @@ export function Songs() {
                   </span>
                   <span className="small muted num">
                     {best(s, key)
-                      ? `${best(s, key)} BPM`
+                      ? sg.bpm
+                        ? `${best(s, key)} of ${sg.bpm} BPM`
+                        : `${best(s, key)} BPM`
                       : missing.length
                         ? `Needs ${missing.join(', ')}`
                         : 'New'}
                   </span>
                 </div>
+                {sg.bpm ? (
+                  <div className="to-song" role="img" aria-label={`${best(s, key)} of ${sg.bpm} BPM`}>
+                    <i style={{ width: `${Math.min(100, (best(s, key) / sg.bpm) * 100)}%` }} />
+                    <span className="small muted">
+                      {best(s, key) >= sg.bpm
+                        ? 'You are at song speed.'
+                        : `The song runs at ${sg.bpm}. You have cleared ${best(s, key) || 'nothing yet'}.`}
+                    </span>
+                  </div>
+                ) : null}
                 <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
                   <button
                     className="btn sm solid"
@@ -112,6 +127,22 @@ export function Songs() {
                   {parsed.unknown.length ? ` · not known: ${parsed.unknown.join(', ')}` : ''}
                 </span>
               ) : null}
+              <label className="small muted" style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                Song speed
+                <select
+                  className="txt"
+                  style={{ flex: 1 }}
+                  value={tempo}
+                  onChange={(e) => setTempo(Number(e.target.value))}
+                >
+                  <option value={0}>Not sure</option>
+                  {LADDER.filter((b) => b >= 60).map((b) => (
+                    <option key={b} value={b}>
+                      about {b} BPM
+                    </option>
+                  ))}
+                </select>
+              </label>
               <button className="btn wide sm" onClick={add}>
                 Add song
               </button>

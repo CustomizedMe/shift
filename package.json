@@ -1,6 +1,6 @@
 {
   "name": "shift",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Shift: the guitar trainer for the hardest part of starting out. Change chords on the beat, with the mic checking every change.",
   "license": "MIT",

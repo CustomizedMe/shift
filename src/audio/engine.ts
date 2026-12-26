@@ -41,6 +41,12 @@ export class AudioEngine {
         window.AudioContext ??
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ac = (this.ac = new AC({ latencyHint: 'interactive' }));
+      // Coming back to the tab, or the end of a phone call, should bring the sound back by itself.
+      const wake = () => {
+        if (!document.hidden && ac.state !== 'running') void ac.resume().catch(() => undefined);
+      };
+      document.addEventListener('visibilitychange', wake);
+      ac.addEventListener?.('statechange', wake);
       this.master = ac.createGain();
       // A gentle limiter so a full strum plus the band never clips.
       const lim = ac.createDynamicsCompressor();
@@ -84,7 +90,8 @@ export class AudioEngine {
         conv.connect(this.master);
       }
     }
-    if (this.ac.state === 'suspended') void this.ac.resume();
+    // 'suspended' before the first tap; 'interrupted' on an iPhone after a call or Siri.
+    if (this.ac.state !== 'running') void this.ac.resume().catch(() => undefined);
     this.master.gain.value = VOLUME[this.volume];
     return this.ac;
   }
@@ -179,6 +186,35 @@ export class AudioEngine {
     }
     this.noise(t, 'highpass', 7000, 0.13, 0.04);
     this.noise(t + beat / 2, 'highpass', 7000, 0.07, 0.03);
+  }
+
+  /**
+   * A groove the mic can ignore: hats and a shaker only, all above 6 kHz. Strums are found
+   * below 900 Hz and chords are read below 1.4 kHz, so this can play through the speaker
+   * while the mic scores, where a kick, snare and bass would drown the guitar.
+   */
+  hats(t: number, pos: number, beat: number): void {
+    this.noise(t, 'highpass', 8000, pos === 0 ? 0.2 : 0.13, 0.045);
+    this.noise(t + beat / 2, 'highpass', 9000, 0.08, 0.03);
+    if (pos % 2 === 1) this.noise(t, 'highpass', 6500, 0.1, 0.12);
+  }
+
+  /** A short rising figure on the notes of a chord: the sound of a tempo cleared. */
+  flourish(name: ChordName, strength = 1): void {
+    const ac = this.context();
+    const frets = CHORDS[name].frets;
+    const t0 = ac.currentTime + 0.05;
+    let k = 0;
+    for (let s = 0; s < 6; s++) {
+      if (frets[s] < 0) continue;
+      const v = this.voice(TUNING[s] + frets[s], t0 + k * 0.07, 0.3 * strength, (s - 2.5) * 0.12);
+      this.ringing.push(v.g);
+      k++;
+    }
+    if (strength >= 1 && frets[5] >= 0) {
+      const top = this.voice(TUNING[5] + frets[5] + 12, t0 + k * 0.07, 0.26, 0.2);
+      this.ringing.push(top.g);
+    }
   }
 
   /** One string, rendered once per pitch and then reused. */

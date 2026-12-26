@@ -41,7 +41,7 @@ export const CHORDS = {
     fingers: [0, 0, 0, 2, 3, 1],
     also: [[X, 0, 0, 2, 3, 1]],
   },
-  A7: { label: 'A seventh', frets: [X, 0, 2, 0, 2, 0], fingers: [0, 0, 2, 0, 3, 0] },
+  A7: { label: 'A seventh', frets: [X, 0, 2, 0, 2, 0], fingers: [0, 0, 1, 0, 3, 0] },
   E7: { label: 'E seventh', frets: [0, 2, 0, 1, 0, 0], fingers: [0, 2, 0, 1, 0, 0] },
   D7: { label: 'D seventh', frets: [X, X, 0, 2, 1, 2], fingers: [0, 0, 0, 2, 1, 3] },
   G7: { label: 'G seventh', frets: [3, 2, 0, 0, 0, 1], fingers: [3, 2, 0, 0, 0, 1] },
@@ -79,7 +79,7 @@ const FINGER = ['', 'index', 'middle', 'ring', 'little'];
 export const FIRST_CHORDS: ChordName[] = ['Em', 'Am', 'E', 'A', 'D', 'G', 'C', 'Dm'];
 
 /** Tempos a pair climbs through, in beats per minute. */
-export const LADDER = [50, 56, 60, 66, 72, 80, 88, 96, 104, 112, 120];
+export const LADDER = [40, 50, 56, 60, 66, 72, 80, 88, 96, 104, 112, 120];
 
 // ---------------------------------------------------------------------------------------
 // What the mic compares against
@@ -121,10 +121,26 @@ export interface Loop {
   name: string;
   seq: ChordName[];
   why: string;
+  /** A first play-through: finished at 60 BPM, not 80. */
+  easy?: boolean;
 }
 
 /** Chord loops that real songs are made of, easiest first. Pairs exist to serve these. */
 export const LOOPS: Loop[] = [
+  {
+    id: 'two-minor',
+    name: 'Two-chord song: Em and Am',
+    seq: ['Em', 'Em', 'Am', 'Am'],
+    why: 'Two bars each, like a real verse. Plenty of songs never use more than this.',
+    easy: true,
+  },
+  {
+    id: 'two-major',
+    name: 'Two-chord song: A and D',
+    seq: ['A', 'A', 'D', 'D'],
+    why: 'The same idea in a bright key. Hold each chord for two bars and keep the strum going.',
+    easy: true,
+  },
   {
     id: 'campfire',
     name: 'Campfire three',
@@ -159,7 +175,7 @@ export const LOOPS: Loop[] = [
     id: 'doowop',
     name: 'Doo-wop loop',
     seq: ['C', 'Am', 'Dm', 'G'],
-    why: 'Four chords with shared fingers between them. Great for smooth changes.',
+    why: 'The sound of a thousand slow dances. C to Am shares two fingers; the other changes are clean lifts.',
   },
   {
     id: 'blues',
@@ -177,7 +193,7 @@ export const LOOPS: Loop[] = [
     id: 'bright',
     name: 'Bright loop',
     seq: ['G', 'Cadd9', 'Em', 'D'],
-    why: 'Keep two fingers planted the whole way through.',
+    why: 'A brighter take on the four-chord loop, with Cadd9 in place of C.',
   },
   {
     id: 'barreF',
@@ -204,6 +220,8 @@ export interface Song {
   id: string;
   name: string;
   seq: ChordName[];
+  /** The tempo the real song is played at, if the player set one. */
+  bpm?: number;
 }
 
 export type PieceKind = 'pair' | 'loop' | 'shape';
@@ -349,7 +367,7 @@ export function fingering(c: ChordName): string[] {
   const barre = [1, 2, 3, 4].find((g) => ch.fingers.filter((x) => x === g).length > 1);
   if (barre)
     out.push(
-      `${cap(FINGER[barre])} finger lies flat across fret ${ch.frets[ch.fingers.indexOf(barre)]} (the barre)`,
+      `${cap(FINGER[barre])} finger lies across fret ${ch.frets[ch.fingers.indexOf(barre)]} (the barre), rolled slightly onto its bony edge`,
     );
   ch.fingers.forEach((g, s) => {
     if (g && g !== barre)

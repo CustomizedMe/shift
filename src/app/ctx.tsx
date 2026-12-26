@@ -16,6 +16,8 @@ export type StageView =
   | { t: 'result'; outcome: Outcome }
   | { t: 'session-end' }
   | { t: 'tuner' }
+  | { t: 'calibrate' }
+  | { t: 'free'; key: string }
   | { t: 'hear'; a: ChordName; b: ChordName; intro: boolean }
   | { t: 'teach'; chord: ChordName }
   | { t: 'strings'; chord: ChordName }

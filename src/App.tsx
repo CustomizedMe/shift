@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppContext, type App as AppApi, type Page, type Queue, type StageView, type Tab } from './app/ctx';
 import type { Outcome } from './run/runner';
+import { Calibrate } from './screens/Calibrate';
 import { ChordPage, Chords } from './screens/Chords';
+import { Free } from './screens/Free';
 import { Hear } from './screens/Hear';
 import { Pairs } from './screens/Pairs';
 import { Progress } from './screens/Progress';
@@ -80,7 +82,12 @@ export function App() {
 
   const finished = (o: Outcome | null) => {
     if (!o) {
-      say('Under 20 seconds, so nothing was saved.');
+      say(
+        queue
+          ? 'Under 20 seconds, so that one was not saved. The rest of your session is still on Today.'
+          : 'Under 20 seconds, so nothing was saved.',
+        4200,
+      );
       if (queue?.done.length) setStage({ t: 'session-end' });
       else {
         setQueue(null);
@@ -112,6 +119,8 @@ export function App() {
   else if (stage?.t === 'result') over = <Result key={stage.outcome.session.id} outcome={stage.outcome} />;
   else if (stage?.t === 'session-end') over = <SessionEnd />;
   else if (stage?.t === 'tuner') over = <Tuner />;
+  else if (stage?.t === 'calibrate') over = <Calibrate />;
+  else if (stage?.t === 'free') over = <Free pairKey={stage.key} />;
   else if (stage?.t === 'hear') over = <Hear a={stage.a} b={stage.b} intro={stage.intro} />;
   else if (stage?.t === 'teach') over = <Teach chord={stage.chord} />;
   else if (stage?.t === 'strings') over = <Strings chord={stage.chord} />;

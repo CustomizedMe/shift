@@ -166,7 +166,7 @@ export function Progress() {
         </div>
       ) : null}
 
-      <div className="sec">
+      <div className="sec" id="settings">
         <h2>Settings</h2>
         <Field label="Daily goal">
           <Seg
@@ -193,7 +193,16 @@ export function Progress() {
             label="Volume"
           />
         </Field>
-        <Field label="Headphones" hint="With headphones on, the band keeps playing while the mic listens.">
+        <Field
+          label="Listening through"
+          hint={
+            s.settings.phones
+              ? s.settings.phonesLatency != null
+                ? `The whole band plays while the mic listens. Timing checked: your headphones run ${Math.round(s.settings.phonesLatency * 1000)} ms behind.`
+                : 'The whole band plays while the mic listens. Bluetooth headphones run late, so do the timing check once.'
+              : 'Through a speaker, only the hats play while the mic scores, so it can hear your guitar.'
+          }
+        >
           <Seg<'no' | 'yes'>
             value={s.settings.phones ? 'yes' : 'no'}
             options={[
@@ -201,7 +210,40 @@ export function Progress() {
               ['yes', 'Headphones'],
             ]}
             onChange={(v) => update((d) => void (d.settings.phones = v === 'yes'))}
-            label="Headphones"
+            label="Listening through"
+          />
+          {s.settings.phones && s.settings.mic ? (
+            <button className="btn wide sm" onClick={() => app.show({ t: 'calibrate' })}>
+              {s.settings.phonesLatency != null ? 'Redo the timing check' : 'Timing check: 20 seconds'}
+            </button>
+          ) : null}
+        </Field>
+        <Field
+          label="Long drills"
+          hint="Sets: a pair drill is cut into one-minute sets with a few seconds to let the hand go between them."
+        >
+          <Seg<'sets' | 'straight'>
+            value={s.settings.sets ? 'sets' : 'straight'}
+            options={[
+              ['sets', 'In sets'],
+              ['straight', 'Straight through'],
+            ]}
+            onChange={(v) => update((d) => void (d.settings.sets = v === 'sets'))}
+            label="Long drills"
+          />
+        </Field>
+        <Field
+          label="Buzz on each verdict"
+          hint="A short buzz when a change lands, a double buzz when it does not. Android phones only."
+        >
+          <Seg<'on' | 'off'>
+            value={s.settings.haptics ? 'on' : 'off'}
+            options={[
+              ['on', 'On'],
+              ['off', 'Off'],
+            ]}
+            onChange={(v) => update((d) => void (d.settings.haptics = v === 'on'))}
+            label="Buzz on each verdict"
           />
         </Field>
         <Field label="Playing hand">

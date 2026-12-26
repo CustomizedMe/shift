@@ -119,4 +119,25 @@ describe('check every string', () => {
     expect(c.states().slice(0, 2)).toEqual(['skip', 'skip']);
     expect(c.next()).toBe(2);
   });
+
+  it('does not credit a string that was never played', () => {
+    // Em: asked for the low E, the player hits the D string (E3, an octave up) instead.
+    const c = new StringCheck(CHORDS.Em.frets);
+    const e3 = { hz: midiHz(TUNING[2] + 2), clarity: 0.95, level: 0.05 };
+    expect(c.feed(e3)).toBe(-1);
+    expect(c.feed(e3)).toBe(2); // the D string is credited: it really rang
+    c.feed({ hz: 0, clarity: 0.2, level: 0.05 }); // one unclear reading while it rings on
+    c.feed(e3);
+    c.feed(e3);
+    c.feed(e3);
+    expect(c.states()[0]).toBe('next'); // the low E has still not been heard
+  });
+
+  it('accepts a thick string heard an octave up when no other string has that note', () => {
+    // E7: the open low E, read as E3 by a small mic. No other string of E7 sounds an E3.
+    const c = new StringCheck(CHORDS.E7.frets);
+    const e3 = { hz: midiHz(TUNING[0] + 12), clarity: 0.95, level: 0.05 };
+    c.feed(e3);
+    expect(c.feed(e3)).toBe(0);
+  });
 });

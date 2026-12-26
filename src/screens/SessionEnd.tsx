@@ -12,7 +12,10 @@ export function SessionEnd() {
   const secs = q.done.reduce((n, o) => n + o.session.secs, 0);
   const on = q.done.reduce((n, o) => n + (o.tally?.on ?? 0), 0);
   const scored = q.done.reduce((n, o) => n + (o.tally?.scored ?? 0), 0);
-  const left = q.items.length - q.done.length;
+  // Counted by piece, so playing one part twice does not hide a part that is still waiting.
+  const left = q.items.filter((b) => !q.done.some((o) => o.tl.key === b.key)).length;
+  const marks = [...new Set(q.done.flatMap((o) => o.marks))];
+  const cleared = q.done.filter((o) => o.cleared);
   const close = () => {
     app.setQueue(null);
     app.show(null);
@@ -34,6 +37,20 @@ export function SessionEnd() {
           {scored ? `${on} of ${scored} changes landed on the beat` : 'of playing without stopping'}
         </div>
       </div>
+      {marks.length || cleared.length ? (
+        <div className="marks">
+          {cleared.map((o) => (
+            <span key={o.session.id} className="pill on">
+              {o.tl.title}: {o.session.bpm} BPM cleared
+            </span>
+          ))}
+          {marks.map((m) => (
+            <span key={m} className="pill on">
+              {m}
+            </span>
+          ))}
+        </div>
+      ) : null}
       <div>
         {q.done.map((o, i) => (
           <div key={o.session.id} className="sum-row" style={{ animationDelay: `${0.15 + i * 0.1}s` }}>
