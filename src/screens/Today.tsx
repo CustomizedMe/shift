@@ -101,10 +101,10 @@ export function Today() {
                 onClick={() => app.open({ t: 'setup', key: b.key })}
               >
                 <span>
-                  <span className="small muted num">
+                  <span className="small muted num card-meta">
                     {i + 1} ·{' '}
                     {p.kind === 'pair' ? 'Pair drill' : p.kind === 'loop' ? 'Play-through' : 'New shape'} ·{' '}
-                    {b.mins} min · {stat(s, b.key).bpm} BPM
+                    {b.mins} min{p.kind === 'shape' ? '' : ` · ${stat(s, b.key).bpm} BPM`}
                   </span>
                   <br />
                   <span className="title">{p.title}</span>

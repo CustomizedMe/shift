@@ -81,6 +81,8 @@ export interface Settings {
   startBpm: number;
   /** The first-weeks advice has been read and put away. */
   tipsSeen: boolean;
+  /** The neck drawn in 3D with real light, or the simple flat one. */
+  neck: '3d' | 'simple';
   /** Manual timing correction, ms. */
   nudge: number;
   /** Minutes a day. */
@@ -131,6 +133,7 @@ export function fresh(): State {
       haptics: true,
       startBpm: 60,
       tipsSeen: false,
+      neck: '3d',
       nudge: 0,
       goal: 10,
       leftHanded: false,
@@ -247,6 +250,7 @@ export function adopt(input: unknown): State {
     haptics: st.haptics !== false,
     startBpm: [50, 60, 80].includes(st.startBpm as number) ? (st.startBpm as number) : 60,
     tipsSeen: st.tipsSeen === true,
+    neck: st.neck === 'simple' ? 'simple' : '3d',
     nudge: num(st.nudge, -200, 300, 0),
     goal: [5, 10, 15, 20].includes(st.goal as number) ? (st.goal as number) : 10,
     leftHanded: !!st.leftHanded,

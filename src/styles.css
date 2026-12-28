@@ -1738,6 +1738,48 @@ audio {
   color: rgba(242, 243, 238, 0.72);
 }
 
+/* ---- the 3D neck: a window onto the scene ---- */
+.neck3d {
+  width: 100%;
+  aspect-ratio: 1.8;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: var(--lift);
+}
+.neck3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.neck3d.tap {
+  cursor: pointer;
+}
+.neck-host.big .neck3d {
+  aspect-ratio: 1.5;
+}
+@media (max-height: 760px) {
+  .stage .neck-host.big .neck3d {
+    aspect-ratio: auto;
+    height: clamp(170px, 32vh, 380px);
+  }
+}
+@media (max-height: 620px) {
+  .stage .neck-host.big .neck3d {
+    height: clamp(130px, 27vh, 380px);
+  }
+}
+.card-meta {
+  white-space: nowrap;
+  font-size: 12.5px;
+  letter-spacing: -0.01em;
+}
+@media (max-height: 760px) {
+  .srow {
+    padding: 6px 12px;
+  }
+}
 /* a short phone: the run must fit without scrolling, Stop included */
 .stage {
   overflow-x: hidden;

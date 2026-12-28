@@ -219,6 +219,27 @@ export function Progress() {
           ) : null}
         </Field>
         <Field
+          label="Neck"
+          hint="3D draws the neck with real light and shadow. It switches itself to Simple on a phone that cannot keep up; choose Simple to save battery."
+        >
+          <Seg<'3d' | 'simple'>
+            value={s.settings.neck}
+            options={[
+              ['3d', '3D'],
+              ['simple', 'Simple'],
+            ]}
+            onChange={(v) => {
+              try {
+                localStorage.removeItem('shift.neck3d');
+              } catch {
+                /* nothing stored */
+              }
+              update((d) => void (d.settings.neck = v));
+            }}
+            label="Neck"
+          />
+        </Field>
+        <Field
           label="Long drills"
           hint="Sets: a pair drill is cut into one-minute sets with a few seconds to let the hand go between them."
         >

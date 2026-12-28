@@ -28,6 +28,7 @@ Around that core:
 - **A plan for today.** A 5 to 20 minute session built from your weakest change, a new pair, and a play-through. No block is longer than three minutes, and long drills are cut into one-minute sets with a few seconds to let the hand go.
 - **Feedback you can read from behind a guitar.** Each verdict flashes across the neck, the next chords are lined up beside the current one, and Android phones buzz on every bar.
 - **A band that stays out of the mic's way.** Through a speaker, only hats play while the mic scores. With headphones the whole band plays, and a 20 second strum-along check measures how late Bluetooth headphones run.
+- **A neck drawn in real 3D.** Rosewood grain made in code, round fret wires, one warm low light with soft shadows, strings that smear as they ring. It loads only when a neck is on screen, steps its own quality down on a phone that cannot keep up, and falls back to a simple flat neck; there is a switch in Settings.
 - **One-minute changes.** No beat: change as soon as the chord rings and the mic counts how many clean changes fit in a minute. A number to beat tomorrow.
 - **A tuner** with a dial and a strobe that stands still when the string is in tune. Its first reading takes roughly a tenth of a second.
 - **A string check.** Hold a chord, pick each string, and it tells you which one is muted or on the wrong fret.
@@ -106,7 +107,7 @@ src/
 tests/       Engine, run, tuner, planner and app tests, with a synthetic guitar
 ```
 
-Built with React 19, TypeScript (strict), Vite and Vitest. No UI framework and no audio library: the fretboard is canvas and DOM, the sound is the Web Audio API.
+Built with React 19, TypeScript (strict), Vite and Vitest. No UI framework and no audio library: the sound is the Web Audio API. The 3D neck uses three.js, loaded on demand; the simple neck is canvas and DOM.
 
 ## Roadmap
 

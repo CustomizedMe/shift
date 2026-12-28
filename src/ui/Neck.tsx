@@ -4,8 +4,18 @@
  * are drawn on a canvas so each one really vibrates when it is hit: a blurred spindle from
  * the fretting finger outward that settles as the note dies away.
  */
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Suspense,
+  forwardRef,
+  lazy,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { CHORDS, type ChordName } from '../music/chords';
+import { useStore } from '../state/store';
 import { calm } from './haptics';
 
 const NUT = 12; // percent of width
@@ -56,7 +66,7 @@ export interface NeckHandle {
   ring(string: number, strength?: number): void;
 }
 
-interface Props {
+export interface NeckProps {
   chord: ChordName | null;
   /** Hollow rings showing where the fingers go next. */
   ghost?: ChordName | null;
@@ -67,7 +77,7 @@ interface Props {
   onTap?: () => void;
 }
 
-export const Neck = forwardRef<NeckHandle, Props>(function Neck(
+const Neck2D = forwardRef<NeckHandle, NeckProps>(function Neck2D(
   { chord, ghost = null, lifted = false, leftHanded = false, big = false, onTap },
   ref,
 ) {
@@ -347,5 +357,42 @@ export const Neck = forwardRef<NeckHandle, Props>(function Neck(
         </div>
       </div>
     </div>
+  );
+});
+
+const Neck3D = lazy(() => import('./Neck3D'));
+const SLOW_KEY = 'shift.neck3d';
+
+/** Can this browser draw the 3D neck, and has this device not already proved too slow for it? */
+function able(): boolean {
+  try {
+    if (new URLSearchParams(location.search).get('neck3d') === 'force') return true;
+    if (localStorage.getItem(SLOW_KEY) === 'slow') return false;
+    return !!document.createElement('canvas').getContext('webgl2');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The neck every screen uses. It is the 3D one where the device can draw it and the player has
+ * not chosen the simple one; otherwise, and while the 3D code is still arriving, the simple one.
+ */
+export const Neck = forwardRef<NeckHandle, NeckProps>(function Neck(props, ref) {
+  const wanted = useStore().settings.neck === '3d';
+  const [ok, setOk] = useState(able);
+  if (!wanted || !ok) return <Neck2D ref={ref} {...props} />;
+  const giveUp = (): void => {
+    try {
+      localStorage.setItem(SLOW_KEY, 'slow');
+    } catch {
+      /* it will simply be tried again next time */
+    }
+    setOk(false);
+  };
+  return (
+    <Suspense fallback={<Neck2D ref={ref} {...props} />}>
+      <Neck3D ref={ref} {...props} onSlow={giveUp} />
+    </Suspense>
   );
 });
